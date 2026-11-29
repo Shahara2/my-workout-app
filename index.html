@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>מעקב אימונים</title>
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script crossorigin src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.26.4/babel.min.js"></script>
+<style>
+body{font-family:"Heebo","Assistant",system-ui,-apple-system,"Segoe UI",Arial,sans-serif;color:#1F1218;background:linear-gradient(160deg,#FDF2F8 0%,#FFF8FA 50%,#FCE7F3 100%) fixed;min-height:100vh;-webkit-tap-highlight-color:transparent}
+.acc{background:linear-gradient(135deg,#EC4899 0%,#F43F5E 50%,#FB7185 100%)}
+.acct{background:linear-gradient(135deg,#EC4899 0%,#F43F5E 50%,#FB7185 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.strip{background:linear-gradient(to left,#22c55e,#eab308,#f97316,#ef4444)}
+.num-in{border:0;border-bottom:2.5px solid #1F1218;background:transparent;text-align:center;font-weight:800;font-size:22px;width:100%;max-width:110px;padding:2px 0;border-radius:0;outline:0;font-family:inherit}
+.num-in:focus{border-bottom-color:#EC4899;background:#FDF2F8}
+textarea,input.tin{font-family:inherit}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const {useState,useEffect,useRef}=React;
+const KEY='wt-pink-v1';
+const uid=()=>Math.random().toString(36).slice(2,9);
+const isN=x=>/^\d+(\.\d+)?$/.test(String(x).trim());
+const tg=x=>isN(x)?x+' ק״ג':x;
+const mk=(name,g,w,reps,notes='')=>({id:uid(),name,g,notes,sets:reps.map((r,i)=>{const x=Array.isArray(w)?w[i]:w;return{tw:x,tr:r,w:x,r:typeof r==='number'?r:'',rir:null,done:false}})});
+const T3=[12,12,12],L='L',U='U';
+const seed=()=>({days:[
+{id:'d1',name:'ראשון',title:'אימון 1',sub:'חדר כושר',exs:[
+mk('דדליפט רומני כנגד מוט',L,'20',T3,'מעט יותר כפיפה בברכיים בסוף התנועה כאשר את מרגישה שהגעת למתח מקסימלי בירך. שבוע הבא נעלה כבר את המשקל קצת. נראה טוב סה״כ.\n(חימום: קטלבל 10 ק״ג × 15)'),
+mk('פול דאון באחיזה נייטרלית כנגד משולש',U,'24.8',T3),
+mk('היפ טראסט כנגד גומיה על מכונה גבוהה',L,'0',[15,15,15],'משקל גוף + גומיה'),
+mk('פשיטת מרפקים בעמידה כנגד מוט בפולי עליון',U,'11.3',T3),
+mk('לחיצת רגליים בישיבה במכונה',L,'20',[11,10,10]),
+mk('כפיפת מרפקים בעמידה כנגד מוט כבל תחתון',U,'11.3',T3,'תצלמי שוב מהצד - הזווית לא מאפשרת לי לבחון את תבנית התנועה. נראה שאת מעט מצמידה מידי אל החזה ועוברת את סוף טווח התנועה במרפק אבל לא בטוחה להגיד. צלמי שוב עדיף.')]},
+{id:'d2',name:'שלישי',title:'אימון 2',sub:'אימון מהבית 🏠',home:1,exs:[
+mk('גובלאט סקוואט',L,['10','12','12'],[13,12,12]),
+mk('שכיבות סמיכה באחיזה רחבה בהגבהה קידמית',U,'משקל גוף (שיפוע 6)',[10,10,12]),
+mk('מכרעים בהליכה / במקום כנגד משקולות',L,'4',[20,20,20],'20 צעדים בכל סט'),
+mk('לחיצת כתף בישיבה כנגד משקולות יד',U,'3',[11,11,11],'בורחת מעט לצדדים, נסי לשמור על מסלול במהלך הירידה מטה שזהה למסלול שבו את לוחצת כלפי מעלה. מקו כתף ישירות אל מעל הכתף ולא לצייר חצי עיגול כלפי חוץ עם כף היד.'),
+mk('עליות מדרגה גבוהה עם תמיכה דגש ישבן',L,'משקל גוף (גובה 18)',T3,'נסי לדחוף עם האגן מעט לאחור בזמן הירידה, כמו מעין דדליפט קטן על רגל אחת - כך נשיג יותר מעורבות ישבן וירך אחורית בתרגיל. וגם נסי להתחיל את תנועת הירידה ממפרק הירך ולא ממפרק הברך.'),
+mk('הרחקות כתף לצדדים בעמידה כנגד משקולות יד',U,'2',T3),
+mk('הליכה צידית עם גומיה',L,'0',[20,20,20],'20 חזרות לכל כיוון • משקל גוף / גומיה')]},
+{id:'d3',name:'חמישי',title:'אימון 3',sub:'חדר כושר',exs:[
+mk('פשיטת ירך בהגבהה כנגד כבל תחתון (קיק באק)',L,'7.5',T3),
+mk('חתירה בישיבה באחיזה צרה כנגד כבל תחתון משולש',U,'20',['10–12','10–12','10–12']),
+mk('הרחקות ירך במכונה',L,'45',T3),
+mk('משיכה למצח כנגד חבל בפולי עליון (פייספול)',U,'18',T3),
+mk('הרחקת ירך בעמידה כנגד כבל תחתון (הרחקות ירך בהצלבה)',L,'4.5',T3),
+mk('היפ טראסט רגל אחת (הרמת אגן ברגל אחת)',L,'משקל גוף',T3),
+mk('הרחקות כתף לצדדים בעמידה כנגד משקולות יד',U,'2',T3)]}],history:[]});
+
+// video blobs in IndexedDB
+const idb=()=>new Promise((res,rej)=>{try{const q=indexedDB.open('wt-vid',1);q.onupgradeneeded=()=>q.result.createObjectStore('v');q.onsuccess=()=>res(q.result);q.onerror=()=>rej()}catch(e){rej()}});
+const vget=id=>idb().then(d=>new Promise(r=>{const q=d.transaction('v').objectStore('v').get(id);q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)})).catch(()=>null);
+const vput=(id,b)=>idb().then(d=>{const s=d.transaction('v','readwrite').objectStore('v');b?s.put(b,id):s.delete(id)}).catch(()=>{});
+
+const Btn=({pri,className='',...p})=><button {...p} className={`min-h-[50px] rounded-2xl px-4 py-3 text-base font-extrabold ${pri?'acc text-white shadow-lg shadow-rose-400/40 w-full':'bg-white text-pink-700 border-[1.5px] border-pink-200'} ${className}`}/>;
+const Card=({children,className=''})=><div className={`bg-white/90 border border-pink-200 rounded-[20px] p-3.5 mb-3 shadow-md shadow-pink-500/10 ${className}`}>{children}</div>;
+const Tag=({g,children})=><span className="inline-block text-xs font-bold rounded-full px-2.5 py-0.5 bg-pink-100 text-pink-700">{children||(g==='L'?'פלג גוף תחתון':'פלג גוף עליון')}</span>;
+
+function Video({id}){
+  const [url,setUrl]=useState(null);
+  useEffect(()=>{let u;setUrl(null);vget(id).then(b=>{if(b){u=URL.createObjectURL(b);setUrl(u)}});return()=>u&&URL.revokeObjectURL(u)},[id]);
+  const pick=async e=>{const f=e.target.files[0];if(!f)return;await vput(id,f);setUrl(URL.createObjectURL(f))};
+  const rm=async()=>{await vput(id,null);setUrl(null)};
+  return <div className="relative aspect-video rounded-[20px] overflow-hidden border border-pink-200 bg-gradient-to-br from-pink-100 to-pink-200 grid place-items-center my-3">
+    {url?<><video controls playsInline src={url} className="w-full h-full object-contain bg-black"/><button onClick={rm} className="absolute top-2 left-2 bg-white/90 rounded-lg px-2.5 py-1.5 text-xs font-bold text-pink-700">הסר סרטון</button></>
+    :<label className="inline-flex items-center gap-2 bg-white text-pink-700 border-[1.5px] border-pink-200 rounded-2xl px-4 py-3 font-extrabold cursor-pointer">🎥 העלי סרטון טכניקה שלך<input type="file" accept="video/*" className="hidden" onChange={pick}/></label>}
+  </div>;
+}
+
+const RIR=[['5','קל'],['4','בינוני'],['3','בינוני-קשה'],['2','קשה'],['1','קשה מאוד'],['0','כשל']];
+
+function Detail({d,i,up,go,back,toast,saveW}){
+  const e=d.exs[i];const [act,setAct]=useState(0);const [info,setInfo]=useState(false);
+  useEffect(()=>{setAct(0);scrollTo(0,0)},[e.id]);
+  const set=(k,v)=>up(s=>{s.days.find(x=>x.id===d.id).exs[i].sets[act][k]=v});
+  const setAt=(j,k,v)=>up(s=>{s.days.find(x=>x.id===d.id).exs[i].sets[j][k]=v});
+  const cur=e.sets[act]||e.sets[0];
+  return <div>
+    <button onClick={back} className="text-pink-700 font-bold py-2">› חזרה ליום {d.name}</button>
+    <div className="text-sm text-[#83586B]">תרגיל {i+1}/{d.exs.length}</div>
+    <h1 className="acct text-[26px] font-extrabold leading-tight my-1">{e.name}</h1>
+    <Tag g={e.g}/>
+    <Video id={e.id}/>
+    {e.sets.map((s,j)=>{const a=j===act,num=isN(s.w);return(
+      <div key={j} onClick={()=>setAct(j)} className={`bg-white rounded-[20px] p-3 mb-2.5 ${a?'border-[2.5px] border-pink-500 shadow-lg shadow-pink-500/20':'border-[1.5px] border-pink-200'}`}>
+        {a&&<div className="mb-2"><Tag>סוג הסט: סט רגיל</Tag></div>}
+        <div className="flex items-center gap-1.5">
+          <button onClick={ev=>{ev.stopPropagation();setAt(j,'done',!s.done);if(!s.done&&e.sets[j+1])setAct(j+1)}} className={`shrink-0 w-[46px] h-[46px] rounded-full border-[2.5px] font-extrabold text-lg ${s.done?'acc border-transparent text-white':'border-pink-500 text-pink-700 bg-white'}`}>{s.done?'✓':j+1}</button>
+          <div className="flex-1 text-center min-w-0">
+            <input className="num-in" style={!num&&s.w!==''?{fontSize:15}:null} inputMode="decimal" value={s.w} onFocus={()=>setAct(j)} onChange={ev=>setAt(j,'w',ev.target.value)} aria-label="משקל"/>
+            <span className="block text-[13px] font-bold text-[#83586B] mt-0.5">{num?'ק״ג':'\u00a0'}</span>
+            <div className="text-[13px] text-[#83586B] mt-0.5">({tg(s.tw)})</div>
+          </div>
+          <i className="w-[1.5px] self-stretch bg-pink-200"/>
+          <div className="flex-1 text-center min-w-0">
+            <input className="num-in" inputMode="numeric" value={s.r} placeholder={String(s.tr)} onFocus={()=>setAct(j)} onChange={ev=>setAt(j,'r',ev.target.value)} aria-label="חזרות"/>
+            <span className="block text-[13px] font-bold text-[#83586B] mt-0.5">חזרות</span>
+            <div className="text-[13px] text-[#83586B] mt-0.5">({s.tr} reps)</div>
+          </div>
+          <i className="w-[1.5px] self-stretch bg-pink-200"/>
+          <div className="flex-1 text-center min-w-0">
+            <span className="inline-block font-extrabold text-[22px] border-b-[2.5px] border-[#1F1218] px-1 min-w-[60px]">{s.rir==null?'RIR —':'RIR '+s.rir}</span>
+            <div className="text-[13px] text-[#83586B] mt-2.5">(0 rir)</div>
+          </div>
+        </div>
+      </div>)})}
+    <Btn className="mb-3" onClick={()=>up(s=>{const l=e.sets[e.sets.length-1];s.days.find(x=>x.id===d.id).exs[i].sets.push({tw:l.tw,tr:l.tr,w:l.w,r:'',rir:null,done:false})})}>+ סט</Btn>
+    <Card>
+      <h3 className="font-extrabold text-[17px] mb-3 flex items-center gap-2">כמה חזרות נשארו לך עד כשל?
+        <button onClick={()=>setInfo(!info)} className="w-6 h-6 rounded-full border-[1.5px] border-pink-500 text-pink-700 bg-white text-[13px] font-extrabold">i</button></h3>
+      {info&&<div className="bg-pink-50 rounded-xl p-3 text-sm leading-relaxed text-[#83586B] mb-3">RIR (Reps In Reserve) הוא מספר החזרות שהיית יכולה לבצע עוד לפני שהשריר מגיע לכשל. 0 = לא יכולתי אפילו חזרה אחת נוספת, 3 = היו נשארות לי עוד כ־3 חזרות.</div>}
+      <div className="flex justify-between">{RIR.map(([n,t])=>
+        <button key={n} onClick={()=>set('rir',cur.rir===+n?null:+n)} className="flex-1 px-0.5">
+          <b className={`grid place-items-center w-[46px] h-[46px] rounded-full mx-auto mb-1.5 border-2 text-xl ${cur.rir===+n?'acc text-white border-transparent shadow-md shadow-rose-400/40':'bg-white border-pink-200'}`}>{n}</b>
+          <span className="text-xs font-semibold text-[#83586B]">{t}</span></button>)}</div>
+      <div className="strip h-2 rounded-full mt-2.5"/>
+    </Card>
+    <Card>
+      <p className="font-extrabold text-base mb-2">דגשי טכניקה והערות מהמאמנת</p>
+      <textarea value={e.notes} onChange={ev=>up(s=>{s.days.find(x=>x.id===d.id).exs[i].notes=ev.target.value})} placeholder="אפשר להוסיף, לערוך או למחוק הערות בכל רגע..." className="w-full min-h-[130px] border-[1.5px] border-pink-200 rounded-2xl p-3 text-base leading-relaxed bg-white focus:outline focus:outline-2 focus:outline-pink-500"/>
+    </Card>
+    <div className="flex gap-2 my-2.5">
+      {i>0&&<Btn className="flex-1" onClick={()=>go(d.exs[i-1].id)}>‹ הקודם</Btn>}
+      {i<d.exs.length-1?<Btn pri className="flex-1" onClick={()=>go(d.exs[i+1].id)}>הבא ›</Btn>:<Btn pri className="flex-1" onClick={saveW}>💾 שמור אימון</Btn>}
+    </div>
+  </div>;
+}
+
+function DayList({d,up,open,saveW,S,setS,toast}){
+  const [adding,setAdding]=useState(false);const [name,setName]=useState('');const [io,setIo]=useState(false);const [imp,setImp]=useState('');
+  const add=g=>{if(!name.trim()){toast('כתבי שם לתרגיל');return}const x=mk(name.trim(),g,'',[12,12,12]);up(s=>{s.days.find(y=>y.id===d.id).exs.push(x)});setName('');setAdding(false);open(x.id)};
+  const backup=JSON.stringify({days:S.days,history:S.history});
+  return <div>
+    <h1 className="acct text-[26px] font-extrabold leading-tight">יום {d.name} — {d.title}</h1>
+    <div className="text-sm text-[#83586B] mb-2.5">{d.sub} • {d.exs.length} תרגילים</div>
+    {d.home&&<div className="inline-block bg-white border border-pink-200 text-pink-700 rounded-full px-3 py-1.5 text-[13px] font-bold mb-2.5">🏠 אימון ביתי (משקולות יד, גומייה ומשקל גוף)</div>}
+    {d.exs.map((e,i)=>{const dn=e.sets.filter(s=>s.done).length,p=Math.round(dn/e.sets.length*100);return(
+      <button key={e.id} onClick={()=>open(e.id)} className="flex items-center gap-3 w-full text-right min-h-[70px] bg-white/90 border border-pink-200 rounded-[20px] p-3.5 mb-3 shadow-md shadow-pink-500/10">
+        <span className="shrink-0 w-10 h-10 rounded-full acc text-white font-extrabold grid place-items-center">{dn===e.sets.length&&dn?'✓':i+1}</span>
+        <span className="flex-1"><span className="block font-bold text-base leading-snug">{e.name}</span><Tag g={e.g}/>
+          <span className="block h-[7px] rounded-full bg-pink-100 overflow-hidden mt-1.5"><i className="block h-full acc" style={{width:p+'%'}}/></span></span>
+        <span className="text-[13px] text-[#83586B] whitespace-nowrap">{dn}/{e.sets.length}</span></button>)})}
+    {adding?<Card><input className="tin w-full border-[1.5px] border-pink-200 rounded-2xl p-3 text-base mb-2" placeholder="שם התרגיל החדש" value={name} onChange={e=>setName(e.target.value)}/>
+      <div className="flex gap-2"><Btn className="flex-1" onClick={()=>add('L')}>+ פלג גוף תחתון</Btn><Btn className="flex-1" onClick={()=>add('U')}>+ פלג גוף עליון</Btn></div></Card>
+    :<Btn className="w-full" onClick={()=>setAdding(true)}>+ הוסף תרגיל חדש</Btn>}
+    <div className="my-2.5"><Btn pri onClick={saveW}>💾 שמור אימון / תעד בהיסטוריה</Btn></div>
+    <Btn className="w-full" onClick={()=>setIo(!io)}>גיבוי / שחזור נתונים</Btn>
+    {io&&<Card className="mt-3"><p className="font-extrabold mb-2">גיבוי נתונים</p>
+      <textarea readOnly value={backup} className="w-full min-h-[100px] border-[1.5px] border-pink-200 rounded-2xl p-3 text-sm"/>
+      <Btn className="w-full my-2" onClick={()=>{navigator.clipboard.writeText(backup).then(()=>toast('הועתק ✓')).catch(()=>toast('סמני והעתיקי ידנית'))}}>העתק גיבוי</Btn>
+      <p className="font-extrabold mb-2">שחזור: הדביקי כאן גיבוי קודם</p>
+      <textarea value={imp} onChange={e=>setImp(e.target.value)} className="w-full min-h-[100px] border-[1.5px] border-pink-200 rounded-2xl p-3 text-sm"/>
+      <div className="mt-2"><Btn pri onClick={()=>{try{const o=JSON.parse(imp);if(!o.days)throw 0;setS({days:o.days,history:o.history||[]});setIo(false);setImp('');toast('הנתונים שוחזרו ✓')}catch(e){toast('הגיבוי לא תקין')}}}>שחזר</Btn></div></Card>}
+  </div>;
+}
+
+function History({S,up}){
+  if(!S.history.length)return <div><h1 className="acct text-[26px] font-extrabold">היסטוריית אימונים</h1><Card>עוד אין אימונים שמורים. בסיום אימון לחצי על ״שמור אימון״.</Card></div>;
+  const pr={};[...S.history].reverse().forEach(w=>w.ex.forEach(e=>{let m=null;e.sets.forEach(s=>{if(isN(s.w)&&(m===null||+s.w>m))m=+s.w});if(m!==null)(pr[e.name]=pr[e.name]||[]).push(m)}));
+  const k=Object.keys(pr).filter(n=>pr[n].length>1);
+  return <div>
+    <h1 className="acct text-[26px] font-extrabold leading-tight">היסטוריית אימונים</h1>
+    <div className="text-sm text-[#83586B] mb-2.5">התקדמות במשקלים לאורך זמן</div>
+    {k.length>0&&<Card><p className="font-extrabold mb-2">📈 שיפור במשקלים</p>{k.map(n=>{const a=pr[n],df=Math.round((a[a.length-1]-a[0])*10)/10;return <div key={n} className="text-sm leading-7 text-[#83586B]"><b className="text-[#1F1218]">{n}</b><br/>{a.slice(-6).join(' ← ')} ק״ג{df?` (${df>0?'+':''}${df})`:''}</div>})}</Card>}
+    {S.history.map((w,wi)=><Card key={w.iso}><details><summary className="cursor-pointer font-bold flex justify-between items-center min-h-[36px]"><span>{w.date} • יום {w.day}</span><Tag>{w.ex.length} תרגילים</Tag></summary>
+      {w.ex.map(e=><div key={e.name} className="text-sm leading-7 mt-2 text-[#83586B]"><b className="text-[#1F1218]">{e.name}</b><br/>{e.sets.map(s=>`${s.done?'✓ ':''}${isN(s.w)?s.w+' ק״ג':s.w||'—'} × ${s.r||'—'}${s.rir!=null?` (RIR ${s.rir})`:''}`).join(' • ')}</div>)}
+      <Btn className="w-full mt-3" onClick={()=>up(s=>{s.history.splice(wi,1)})}>מחק רישום</Btn></details></Card>)}
+  </div>;
+}
+
+function App(){
+  const [S,setS]=useState(()=>{try{const x=JSON.parse(localStorage.getItem(KEY));if(x&&x.days)return x}catch(e){}return seed()});
+  const [tab,setTab]=useState('d1');const [ex,setEx]=useState(null);const [msg,setMsg]=useState('');
+  useEffect(()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}},[S]);
+  const up=fn=>setS(p=>{const n=structuredClone(p);fn(n);return n});
+  const toast=m=>{setMsg(m);setTimeout(()=>setMsg(''),2200)};
+  const d=S.days.find(x=>x.id===tab);
+  const saveW=()=>{const dd=S.days.find(x=>x.exs.some(e=>e.id===ex))||d,n=new Date();
+    up(s=>{s.history.unshift({date:n.toLocaleDateString('he-IL'),iso:n.toISOString(),day:dd.name,ex:dd.exs.map(e=>({name:e.name,sets:e.sets.map(({w,r,rir,done})=>({w,r,rir,done}))}))});
+      s.days.find(x=>x.id===dd.id).exs.forEach(e=>e.sets.forEach(t=>{t.done=false;t.rir=null}))});
+    setEx(null);toast('האימון נשמר בהיסטוריה ✓')};
+  const dd=ex&&S.days.find(x=>x.exs.some(e=>e.id===ex)),idx=dd?dd.exs.findIndex(e=>e.id===ex):-1;
+  const tabs=[...S.days.map(x=>[x.id,x.name,x.title]),['h','היסטוריה',S.history.length+' אימונים']];
+  return <div className="max-w-[680px] mx-auto px-3.5 pt-3 pb-[calc(30px+env(safe-area-inset-bottom,0px))]">
+    <div className="sticky top-0 z-10 flex gap-1.5 p-2 mb-3.5 bg-white/75 backdrop-blur-md border border-pink-200 rounded-[18px] shadow-lg shadow-pink-500/10">
+      {tabs.map(([id,a,b])=><button key={id} onClick={()=>{setTab(id);setEx(null)}} className={`flex-1 rounded-xl py-2.5 px-1 min-h-[46px] font-bold text-sm leading-tight ${tab===id?'acc text-white shadow-md shadow-rose-400/40':'text-[#83586B]'}`}>{a}<small className="block font-medium text-[11px] opacity-85">{b}</small></button>)}
+    </div>
+    {tab==='h'?<History S={S} up={up}/>:ex&&dd&&idx>=0?<Detail d={dd} i={idx} up={up} go={setEx} back={()=>setEx(null)} toast={toast} saveW={saveW}/>:<DayList d={d} up={up} open={setEx} saveW={saveW} S={S} setS={setS} toast={toast}/>}
+    {msg&&<div className="fixed bottom-5 left-1/2 -translate-x-1/2 acc text-white px-5 py-3 rounded-full font-extrabold shadow-xl z-20">{msg}</div>}
+  </div>;
+}
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+</body>
+</html>
