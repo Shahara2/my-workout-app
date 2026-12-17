@@ -307,7 +307,12 @@ function Detail({d,i,up,go,back,finish,finishExercise,toast}){
   useEffect(()=>{setAct(0);setHist(false);setSw({j:-1,x:0,drag:false});scrollTo(0,0)},[e.id]);
   const set=(k,v)=>up(s=>{s.days.find(x=>x.id===d.id).exs[i].sets[act][k]=v},[d.id,i]);
   const setAt=(j,k,v)=>up(s=>{
-    const set=s.days.find(x=>x.id===d.id).exs[i].sets[j];
+    const sets=s.days.find(x=>x.id===d.id).exs[i].sets;
+    if(j===0&&k==='w'){
+      sets.forEach(set=>{set.w=v});
+      return;
+    }
+    const set=sets[j];
     set[k]=v;
     if(k==='done')delete set.completedBy;
   },[d.id,i]);
@@ -696,7 +701,7 @@ function Week({S,go,finish}){
           onClick={()=>finish(d.id)}>✓ סיימתי את האימון</Btn>
       </div>}
     </div>)}
-    <div className="text-center text-[11px] text-[#9B6B85] mt-4">גרסה 17.12.8</div>
+    <div className="text-center text-[11px] text-[#9B6B85] mt-4">גרסה 17.12.9</div>
   </div>;
 }
 
