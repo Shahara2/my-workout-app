@@ -29,6 +29,9 @@ body{font-family:"Heebo","Assistant",system-ui,-apple-system,"Segoe UI",Arial,sa
 .num-in::placeholder{font-size:13px;font-weight:600;color:#C98BA9}
 select.num-in{-webkit-appearance:none;appearance:none;text-align:center;text-align-last:center;font-size:18px;border-radius:0}
 textarea,input.tin{font-family:inherit;color:#FDF2F8}
+.exercise-open{touch-action:pan-y;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.exercise-open img{-webkit-user-drag:none}
+.move-dialog::backdrop{background:rgba(0,0,0,.65)}
 </style>
 </head>
 <body>
@@ -78,11 +81,9 @@ const origCount=(did,name)=>{const d=SEED.days.find(x=>x.id===did),e=d&&d.exs.fi
 const CAB='הרחקת ירך בעמידה כנגד כבל תחתון (הרחקות ירך בהצלבה)',MAC='הרחקות ירך במכונה';
 function migrate(x){
   const d=x.days.find(y=>y.id==='d3');
-  if(d){const a=d.exs.findIndex(e=>e.name===MAC),b=d.exs.findIndex(e=>e.name===CAB);if(a>=0&&b>=0&&a<b){const t=d.exs[a];d.exs[a]=d.exs[b];d.exs[b]=t}}
+  if((x.v||0)<4&&d){const a=d.exs.findIndex(e=>e.name===MAC),b=d.exs.findIndex(e=>e.name===CAB);if(a>=0&&b>=0&&a<b){const t=d.exs[a];d.exs[a]=d.exs[b];d.exs[b]=t}}
   if(x.history&&x.history.length){x.history.forEach(h=>{const d=x.days.find(y=>y.name===h.day);if(!d)return;const k=dk(new Date(h.iso||Date.now()));h.ex.forEach(he=>{const e=d.exs.find(z=>z.name===he.name);if(!e)return;e.log=e.log||[];if(!e.log.some(l=>l.k===k))e.log.push({k,sets:he.sets})})});x.days.forEach(d=>d.exs.forEach(e=>{if(e.log)e.log.sort((a,b)=>a.k<b.k?1:-1)}))}
-  x.history=[];const w=wk();
-  if(!x.week)x.week=w;
-  else if(x.week!==w){x.days.forEach(d=>d.exs.forEach(e=>e.sets.forEach(s=>{s.done=false;s.rir=null})));x.week=w}
+  x.history=[];
   if(!x.v){const B={'פול דאון באחיזה נייטרלית כנגד משולש':'27.3','פשיטת מרפקים בעמידה כנגד מוט בפולי עליון':'12.55','הרחקות כתף לצדדים בעמידה כנגד משקולות יד':'4'};
     x.days.forEach(d=>d.exs.forEach(e=>{if(B[e.name])e.sets.forEach(s=>{if(String(s.w)===String(s.tw))s.w=B[e.name]})}));x.v=2}
   x.approved=x.approved||[];
@@ -91,10 +92,50 @@ function migrate(x){
     if(!e.mode)e.mode=/גומי/.test(e.name)?'band':/^משקל גוף/.test(t0)?'bw':'kg';
     const m=t0.match(/\((.*?)\)/);if(m&&/^משקל גוף/.test(t0)&&!e.info)e.info=m[1];
     e.sets.forEach(s=>{if(e.mode==='band'||(e.mode==='bw'&&!isN(s.w)))s.w=''})}));x.v=3}
-  return x}
+  if(x.v<4){
+    x.days.forEach(d=>d.exs.forEach((e,i)=>{
+      e.planOrder=i;
+      e.baseSets=origCount(d.id,e.name);
+      (e.log||[]).forEach(entry=>{entry.did=entry.did||d.id});
+    }));
+    x.v=4;
+  }
+  const w=wk();
+  if(x.week&&x.week!==w){
+    const restored=new Map(x.days.map(d=>[d.id,[]]));
+    x.days.forEach(d=>d.exs.forEach(e=>{
+      const home=restored.get(e.returnDay)||restored.get(d.id);
+      delete e.returnDay;
+      e.sets.forEach(s=>{s.done=false;s.rir=null});
+      home.push(e);
+    }));
+    x.days.forEach(d=>{d.exs=restored.get(d.id).sort((a,b)=>a.planOrder-b.planOrder)});
+  }
+  x.week=w;
+  return x;
+}
+
+const nextPlanOrder=(S,did)=>S.days.reduce((order,d)=>d.exs.reduce((next,e)=>
+  (e.returnDay||d.id)===did?Math.max(next,e.planOrder+1):next,order),0);
+
+function moveExercise(S,fromId,exerciseId,toId,permanent){
+  const from=S.days.find(d=>d.id===fromId),to=S.days.find(d=>d.id===toId);
+  if(!from||!to||from===to)return;
+  const index=from.exs.findIndex(e=>e.id===exerciseId);
+  if(index<0)return;
+  const e=from.exs[index],home=e.returnDay||fromId;
+  if(permanent&&toId!==home)e.planOrder=nextPlanOrder(S,toId);
+  if(permanent||toId===home)delete e.returnDay;
+  else e.returnDay=home;
+  from.exs.splice(index,1);
+  const next=e.returnDay?-1:to.exs.findIndex(other=>!other.returnDay&&other.planOrder>e.planOrder);
+  if(next<0)to.exs.push(e);
+  else to.exs.splice(next,0,e);
+}
+
 const dk=t=>t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0');
 const logEx=(n,[did,i])=>{const e=n.days.find(x=>x.id===did).exs[i],k=dk(new Date());e.log=e.log||[];
-  const en={k,sets:e.sets.map(({w,r,rir,done})=>({w,r,rir,done}))},j=e.log.findIndex(l=>l.k===k);
+  const en={k,did,sets:e.sets.map(({w,r,rir,done})=>({w,r,rir,done}))},j=e.log.findIndex(l=>l.k===k);
   if(j>=0)e.log[j]=en;else e.log.unshift(en);e.log=e.log.slice(0,90)};
 
 // ---- weekly insights engine (rule based, runs on the phone) ----
@@ -125,7 +166,7 @@ const suggest=e=>{const L=sortL(e.log).map(en=>perf(en,e)).filter(Boolean),c=L[0
 const wkKey=k=>{const d=new Date(k+'T12:00:00');d.setDate(d.getDate()-d.getDay());return dk(d)};
 const weekStats=(S,start)=>{let sets=0;const days=new Set(),imp=[];
   S.days.forEach(d=>d.exs.forEach(e=>{const L=sortL(e.log),inW=L.filter(en=>wkKey(en.k)===start);
-    inW.forEach(en=>{const n=en.sets.filter(t=>t.done||(t.r!==''&&+t.r>0)).length;if(n){sets+=n;days.add(d.id)}});
+    inW.forEach(en=>{const n=en.sets.filter(t=>t.done||(t.r!==''&&+t.r>0)).length;if(n){sets+=n;days.add(en.did||d.id)}});
     const cur=inW.map(en=>perf(en,e)).filter(Boolean)[0],prev=L.filter(en=>en.k<start).map(en=>perf(en,e)).filter(Boolean)[0];
     if(!cur||!prev)return;let t=null;
     if((e.mode||'kg')==='band'){if(BANDS.indexOf(prev.w)>=0&&BANDS.indexOf(cur.w)>BANDS.indexOf(prev.w))t='מ-'+prev.w+' ל-'+cur.w}
@@ -195,7 +236,7 @@ function Video({id,toast}){
 
 const RIR=[['5','קל'],['4','בינוני'],['3','בינוני-קשה'],['2','קשה'],['1','קשה מאוד'],['0','כשל']];
 
-function Detail({d,i,up,go,back,toast}){
+function Detail({d,i,up,go,back,finish,toast}){
   const e=d.exs[i];const [act,setAct]=useState(0);const [info,setInfo]=useState(false);const [hist,setHist]=useState(false);const [sw,setSw]=useState({j:-1,x:0,drag:false});const sr=useRef(null);
   useEffect(()=>{setAct(0);setHist(false);setSw({j:-1,x:0,drag:false});scrollTo(0,0)},[e.id]);
   const set=(k,v)=>up(s=>{s.days.find(x=>x.id===d.id).exs[i].sets[act][k]=v},[d.id,i]);
@@ -211,7 +252,7 @@ function Detail({d,i,up,go,back,toast}){
     <Video id={e.id} toast={toast}/>
     <div className="flex flex-wrap items-center gap-2 mb-2.5 text-sm"><span className="text-[#E3A9C4] font-bold">מעקב לפי:</span>
       {[['kg','ק״ג'],['band','גומיה'],['bw','משקל גוף']].map(([m,t])=><button key={m} onClick={()=>setMode(m)} className={`px-3 py-1.5 rounded-full font-bold border ${(e.mode||'kg')===m?'acc text-white border-transparent':'bg-[#331628] text-pink-300 border-[#5B2A45]'}`}>{t}</button>)}</div>
-    {e.sets.map((s,j)=>{const a=j===act,num=isN(s.w),del=e.sets.length>1&&j>=origCount(d.id,e.name);return(
+    {e.sets.map((s,j)=>{const a=j===act,num=isN(s.w),del=e.sets.length>1&&j>=e.baseSets;return(
       <div key={j} className="relative mb-2.5 rounded-[20px] overflow-hidden"
         onPointerDown={ev=>{if(!del)return;sr.current={x:ev.clientX,y:ev.clientY,base:sw.j===j?sw.x:0,lock:false}}}
         onPointerMove={ev=>{const r=sr.current;if(!r)return;const dx=ev.clientX-r.x,dy=ev.clientY-r.y;
@@ -243,7 +284,7 @@ function Detail({d,i,up,go,back,toast}){
         </div>
       </div></div>)})}
     <Btn className="mb-1" onClick={()=>up(s=>{const l=e.sets[e.sets.length-1];s.days.find(x=>x.id===d.id).exs[i].sets.push({tw:l.tw,tr:l.tr,w:l.w,r:'',rir:null,done:false})},[d.id,i])}>+ סט</Btn>
-    {e.sets.length>origCount(d.id,e.name)&&<div className="text-xs text-[#E3A9C4] mb-3 text-center">להסרת סט שהוספת: החליקי אותו ימינה</div>}
+    {e.sets.length>e.baseSets&&<div className="text-xs text-[#E3A9C4] mb-3 text-center">להסרת סט שהוספת: החליקי אותו ימינה</div>}
     <Card>
       <h3 className="font-extrabold text-[17px] mb-3 flex items-center gap-2">כמה חזרות נשארו לך עד כשל?
         <button onClick={()=>setInfo(!info)} className="w-6 h-6 rounded-full border-[1.5px] border-pink-500 text-pink-300 bg-[#331628] text-[13px] font-extrabold">i</button></h3>
@@ -272,7 +313,7 @@ function Detail({d,i,up,go,back,toast}){
         <span className="shrink-0 flex items-end p-3"><span className="text-2xl text-white/80 leading-none">‹</span></span></button></div>}
     <div className="flex gap-2 my-2.5">
       {i>0&&<Btn className="flex-1" onClick={()=>go(d.exs[i-1].id)}>‹ הקודם</Btn>}
-      {!nx&&<Btn pri className="flex-1" onClick={back}>סיום ✓ חזרה לרשימה</Btn>}
+      {!nx&&<Btn pri className="flex-1" onClick={finish}>✓ סיימתי את האימון</Btn>}
     </div>
   </div>;
 }
@@ -288,25 +329,97 @@ function Thumb({id}){
     {m&&m.img?<img src={m.img} alt="" className="absolute inset-0 w-full h-full object-cover"/>:m&&m.vid?<video src={m.vid+'#t=0.1'} muted playsInline preload="metadata" className="absolute inset-0 w-full h-full object-cover pointer-events-none"/>:<span className="text-3xl opacity-70">🎥</span>}</span>;
 }
 
-function DayList({d,up,open,toast}){
+function ExerciseRow({e,open,showMove}){
+  const es=estat(e);
+  const press=useRef(null);
+  const held=useRef(false);
+  const cancel=()=>{if(press.current){clearTimeout(press.current.timer);press.current=null}};
+  useEffect(()=>cancel,[]);
+  return <div className={`relative rounded-[20px] overflow-hidden mb-3 bg-[#2A1220]/90 shadow-md shadow-pink-500/10 ${es.st==='prog'?'border-2 border-pink-500':'border border-[#5B2A45]'}`}>
+    <button type="button" className="exercise-open flex items-stretch w-full text-right min-h-[192px]"
+      onPointerDown={ev=>{
+        if(!ev.isPrimary||ev.button!==0)return;
+        cancel();
+        held.current=false;
+        press.current={id:ev.pointerId,x:ev.clientX,y:ev.clientY,timer:setTimeout(()=>{
+          cancel();
+          held.current=true;
+          showMove(e.id);
+        },550)};
+      }}
+      onPointerMove={ev=>{
+        const p=press.current;
+        if(p&&p.id===ev.pointerId&&Math.hypot(ev.clientX-p.x,ev.clientY-p.y)>10)cancel();
+      }}
+      onPointerUp={cancel} onPointerCancel={cancel} onPointerLeave={cancel}
+      onContextMenu={ev=>{ev.preventDefault();cancel();held.current=true;showMove(e.id)}}
+      onClick={ev=>{if(!held.current||ev.detail===0)open(e.id);held.current=false}}>
+      <Thumb id={e.id}/>
+      <span className="flex-1 min-w-0 p-3 flex flex-col justify-between gap-2">
+        <span className="font-bold text-base leading-snug">{e.name}</span>
+        <span><span className="block text-sm text-[#E3A9C4] mb-1">{es.st==='prog'?es.k+' מתוך '+es.t+' סטים':es.t+' סטים'}</span><Tag g={e.g}/></span>
+      </span>
+      <span className="shrink-0 flex flex-col justify-between items-center py-3 px-3">
+        <span className="w-9 h-9 grid place-items-center">{es.st==='done'?<Check/>:es.st==='prog'?<Ring p={es.k/es.t}/>:null}</span>
+        <span className="text-2xl text-white/80 leading-none">‹</span>
+      </span>
+    </button>
+    <button type="button" onClick={()=>showMove(e.id)} aria-label={`העברת תרגיל: ${e.name}`} aria-haspopup="dialog"
+      className="absolute left-2 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-[#331628] border border-[#5B2A45] text-xl text-pink-300">⋯</button>
+  </div>;
+}
+
+function MoveDialog({e,days,close,move}){
+  const [target,setTarget]=useState('');
+  const dialog=useRef(null);
+  useEffect(()=>{
+    const el=dialog.current;
+    el.showModal();
+    return ()=>{if(el.open)el.close()};
+  },[]);
+  return <dialog ref={dialog} aria-labelledby="move-title" onCancel={ev=>{ev.preventDefault();close()}}
+    className="move-dialog m-auto w-[calc(100%_-_2rem)] max-w-sm max-h-[85vh] overflow-auto p-4 rounded-[20px] border border-[#5B2A45] bg-[#2A1220] text-[#FDF2F8]">
+    <h2 id="move-title" className="text-xl font-extrabold">העברת תרגיל ליום אחר</h2>
+    <p className="text-sm text-[#E3A9C4] mb-4">{e.name}</p>
+    <label htmlFor="move-day" className="block font-bold mb-1">לאיזה יום להעביר?</label>
+    <select id="move-day" autoFocus value={target} onChange={ev=>setTarget(ev.target.value)}
+      className="w-full p-3 rounded-xl border border-[#5B2A45] bg-[#331628] mb-4">
+      <option value="" disabled>בחרי יום</option>
+      {days.map(d=><option key={d.id} value={d.id}>יום {d.name} · {d.title}</option>)}
+    </select>
+    <div className="grid gap-2">
+      <Btn pri disabled={!target} className="disabled:opacity-50" onClick={()=>move(target,false)}>העברה חד־פעמית · השבוע בלבד</Btn>
+      <Btn disabled={!target} className="disabled:opacity-50" onClick={()=>move(target,true)}>העברה קבועה</Btn>
+      <Btn onClick={close}>ביטול</Btn>
+    </div>
+  </dialog>;
+}
+
+function DayList({d,days,up,open,finish,toast}){
+  const [moveId,setMoveId]=useState(null);
+  const moving=d.exs.find(e=>e.id===moveId);
+  const status=dstat(d);
+  const move=(toId,permanent)=>{
+    up(s=>moveExercise(s,d.id,moveId,toId,permanent));
+    setMoveId(null);
+    const day=days.find(x=>x.id===toId);
+    toast(`התרגיל הועבר ליום ${day.name}${permanent?' באופן קבוע':' לשבוע הזה'} ✓`);
+  };
   const [adding,setAdding]=useState(false);const [name,setName]=useState('');
-  const add=g=>{if(!name.trim()){toast('כתבי שם לתרגיל');return}const x=mk(name.trim(),g,'',[12,12,12]);x.mode='kg';up(s=>{s.days.find(y=>y.id===d.id).exs.push(x)});setName('');setAdding(false);open(x.id)};
+  const add=g=>{if(!name.trim()){toast('כתבי שם לתרגיל');return}const x=mk(name.trim(),g,'',[12,12,12]);x.mode='kg';up(s=>{s.days.find(y=>y.id===d.id).exs.push({...x,planOrder:nextPlanOrder(s,d.id),baseSets:1})});setName('');setAdding(false);open(x.id)};
   return <div>
     <h1 className="acct text-[26px] font-extrabold leading-tight">יום {d.name} — {d.title}</h1>
     <div className="text-sm text-[#E3A9C4] mb-2.5">{d.sub} • {d.exs.length} תרגילים • {d.exs.reduce((t,e)=>t+e.sets.length,0)} סטים</div>
     {(()=>{const ds=dstat(d);return ds.st==='none'?null:<div className="flex items-center gap-2 mb-2.5 text-sm font-bold">{ds.st==='done'?<><Check s={26}/>הושלם</>:<><Ring p={ds.k/ds.t} s={26}/>בתהליך • {ds.k} מתוך {ds.t} סטים</>}</div>})()}
     {d.home&&<div className="inline-block bg-[#331628] border border-[#5B2A45] text-pink-300 rounded-full px-3 py-1.5 text-[13px] font-bold mb-2.5">🏠 אימון ביתי (משקולות יד, גומייה ומשקל גוף)</div>}
-    {d.exs.map((e,i)=>{const es=estat(e);return(
-      <button key={e.id} onClick={()=>open(e.id)} className={`flex items-stretch w-full text-right min-h-[192px] bg-[#2A1220]/90 rounded-[20px] overflow-hidden mb-3 shadow-md shadow-pink-500/10 ${es.st==='prog'?'border-2 border-pink-500':'border border-[#5B2A45]'}`}>
-        <Thumb id={e.id}/>
-        <span className="flex-1 min-w-0 p-3 flex flex-col justify-between gap-2">
-          <span className="font-bold text-base leading-snug">{e.name}</span>
-          <span><span className="block text-sm text-[#E3A9C4] mb-1">{es.st==='prog'?es.k+' מתוך '+es.t+' סטים':es.t+' סטים'}</span><Tag g={e.g}/></span>
-        </span>
-        <span className="shrink-0 flex flex-col justify-between items-center py-3 px-3">
-          <span className="w-9 h-9 grid place-items-center">{es.st==='done'?<Check/>:es.st==='prog'?<Ring p={es.k/es.t}/>:null}</span>
-          <span className="text-2xl text-white/80 leading-none">‹</span></span>
-      </button>)})}
+    {d.exs.map(e=><ExerciseRow key={e.id} e={e} open={open} showMove={setMoveId}/>)}
+    {moving&&<MoveDialog key={moving.id} e={moving} days={days.filter(x=>x.id!==d.id)}
+      close={()=>setMoveId(null)} move={move}/>}
+    {d.exs.length>0&&<div className="mb-3">
+      {status.st==='done'
+        ?<div className="flex items-center justify-center gap-2 p-3 font-bold text-pink-300"><Check s={26}/>האימון הושלם</div>
+        :<Btn pri onClick={finish}>✓ סיימתי את האימון</Btn>}
+    </div>}
     {adding?<Card><input className="tin w-full border-[1.5px] border-[#5B2A45] rounded-2xl p-3 text-base mb-2" placeholder="שם התרגיל החדש" value={name} onChange={e=>setName(e.target.value)}/>
       <div className="flex gap-2"><Btn className="flex-1" onClick={()=>add('L')}>+ פלג גוף תחתון</Btn><Btn className="flex-1" onClick={()=>add('U')}>+ פלג גוף עליון</Btn></div></Card>
     :<Btn className="w-full" onClick={()=>setAdding(true)}>+ הוסף תרגיל חדש</Btn>}
@@ -327,7 +440,7 @@ function Week({S,go}){
       {st==='prog'&&<div className="mt-3 pl-8"><div className="h-[6px] rounded-full bg-[#4A2037] overflow-hidden"><i className="block h-full acc" style={{width:Math.round(k/t*100)+'%'}}/></div><div className="text-xs text-[#E3A9C4] mt-1">{k} מתוך {t} סטים</div></div>}
       <span className="absolute left-4 bottom-4 text-2xl text-white/80 leading-none">‹</span>
     </button>)}
-    <div className="text-center text-[11px] text-[#9B6B85] mt-4">גרסה 17.12.3</div>
+    <div className="text-center text-[11px] text-[#9B6B85] mt-4">גרסה 17.12.4</div>
   </div>;
 }
 
@@ -369,9 +482,31 @@ function App(){
   const [tab,setTab]=useState('wk');const [ex,setEx]=useState(null);const [msg,setMsg]=useState('');
   useEffect(()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}},[S]);
   const up=(fn,did)=>setS(p=>{const n=structuredClone(p);fn(n);if(did)logEx(n,did);return n});
-  useEffect(()=>{const f=()=>{if(!document.hidden)setS(p=>p.week===wk()?p:migrate(structuredClone(p)))};document.addEventListener('visibilitychange',f);return()=>document.removeEventListener('visibilitychange',f)},[]);
+  useEffect(()=>{
+    const refreshWeek=()=>{if(!document.hidden)setS(p=>p.week===wk()?p:migrate(structuredClone(p)))};
+    document.addEventListener('visibilitychange',refreshWeek);
+    window.addEventListener('focus',refreshWeek);
+    const timer=setInterval(refreshWeek,30000);
+    return ()=>{
+      document.removeEventListener('visibilitychange',refreshWeek);
+      window.removeEventListener('focus',refreshWeek);
+      clearInterval(timer);
+    };
+  },[]);
   const toast=m=>{setMsg(m);setTimeout(()=>setMsg(''),2200)};
   const d=S.days.find(x=>x.id===tab);
+  const finish=did=>{
+    up(s=>{
+      const day=s.days.find(x=>x.id===did);
+      day.exs.forEach((e,i)=>{
+        if(e.sets.every(set=>set.done))return;
+        e.sets.forEach(set=>{set.done=true});
+        logEx(s,[did,i]);
+      });
+    });
+    setEx(null);
+    toast('האימון הושלם ✓');
+  };
   const dd=ex&&S.days.find(x=>x.exs.some(e=>e.id===ex)),idx=dd?dd.exs.findIndex(e=>e.id===ex):-1;
   const rc=S.days.reduce((n,dy)=>n+dy.exs.filter(e=>suggest(e)).length,0);
   const wd=S.days.filter(x=>dstat(x).st==='done').length;
@@ -380,7 +515,7 @@ function App(){
     <div className="sticky top-0 z-10 flex gap-1 p-1.5 mb-3.5 bg-[#2A1220]/75 backdrop-blur-md border border-[#5B2A45] rounded-[18px] shadow-lg shadow-pink-500/10">
       {tabs.map(([id,a,b])=><button key={id} onClick={()=>{setTab(id);setEx(null)}} className={`flex-1 rounded-xl py-2.5 px-1 min-h-[46px] font-bold text-[13px] leading-tight ${tab===id?'acc text-white shadow-md shadow-rose-400/40':'text-[#E3A9C4]'}`}>{a}<small className="block font-medium text-[11px] opacity-85">{b}</small></button>)}
     </div>
-    {tab==='sum'?<Summary S={S} up={up} toast={toast}/>:tab==='wk'?<Week S={S} go={id=>{setTab(id);setEx(null)}}/>:ex&&dd&&idx>=0?<Detail d={dd} i={idx} up={up} go={setEx} back={()=>setEx(null)} toast={toast}/>:<DayList d={d} up={up} open={setEx} toast={toast}/>}
+    {tab==='sum'?<Summary S={S} up={up} toast={toast}/>:tab==='wk'?<Week S={S} go={id=>{setTab(id);setEx(null)}}/>:ex&&dd&&idx>=0?<Detail d={dd} i={idx} up={up} go={setEx} back={()=>setEx(null)} finish={()=>finish(dd.id)} toast={toast}/>:<DayList key={d.id} d={d} days={S.days} up={up} open={setEx} finish={()=>finish(d.id)} toast={toast}/>}
     {msg&&<div className="fixed bottom-5 left-1/2 -translate-x-1/2 acc text-white px-5 py-3 rounded-full font-extrabold shadow-xl z-20">{msg}</div>}
   </div>;
 }
