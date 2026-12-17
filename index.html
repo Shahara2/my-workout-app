@@ -7,7 +7,7 @@
 <link rel="icon" type="image/png" sizes="64x64" href="favicon-64.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#1C0B14">
 <meta name="color-scheme" content="dark">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -19,8 +19,7 @@
 <script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js" onerror='document.write("<script src=https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js><\/script>")'></script>
 <script src="https://unpkg.com/@babel/standalone@7.26.4/babel.min.js" onerror='document.write("<script src=https://cdn.jsdelivr.net/npm/@babel/standalone@7.26.4/babel.min.js><\/script>")'></script>
 <style>
-html{background:#000}
-body{font-family:"Heebo","Assistant",system-ui,-apple-system,"Segoe UI",Arial,sans-serif;color:#FDF2F8;color-scheme:dark;background:#000;min-height:100vh;-webkit-tap-highlight-color:transparent}
+body{font-family:"Heebo","Assistant",system-ui,-apple-system,"Segoe UI",Arial,sans-serif;color:#FDF2F8;color-scheme:dark;background:linear-gradient(160deg,#1C0B14 0%,#2A0F1E 50%,#220C19 100%) fixed;min-height:100vh;-webkit-tap-highlight-color:transparent}
 .acc{background:linear-gradient(135deg,#EC4899 0%,#F43F5E 50%,#FB7185 100%)}
 .acct{background:linear-gradient(135deg,#EC4899 0%,#F43F5E 50%,#FB7185 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
 .strip{background:linear-gradient(to left,#22c55e,#eab308,#f97316,#ef4444)}
@@ -32,16 +31,22 @@ select.num-in{-webkit-appearance:none;appearance:none;text-align:center;text-ali
 textarea,input.tin{font-family:inherit;color:#FDF2F8}
 .exercise-open{touch-action:pan-y;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .exercise-open img{-webkit-user-drag:none}
+.exercise-row[data-dragging="true"]{outline:2px solid #fb7185;outline-offset:-2px;opacity:.82}
+.exercise-row[data-drop]::after{content:"";position:absolute;inset-inline:0;height:4px;pointer-events:none;background:linear-gradient(135deg,#EC4899,#F43F5E,#FB7185);z-index:1}
+.exercise-row[data-drop="before"]::after{top:0}
+.exercise-row[data-drop="after"]::after{bottom:0}
 .move-dialog::backdrop{background:rgba(0,0,0,.65)}
 .completion-status{display:inline-flex;align-items:center;gap:8px;font-weight:800;line-height:1.25}
-.completion-status[data-state="done"]{color:#f5fdf8;background:#183b32;border:1px solid #387a61;border-radius:999px;padding:5px 9px}
-.completion-icon{display:inline-grid;place-items:center;flex:none;border-radius:50%;background:#a7f3d0;color:#123629;font-weight:900;line-height:1}
+.completion-status[data-state="done"]{color:#fff;background:linear-gradient(135deg,#EC4899,#F43F5E,#FB7185);border:1px solid #fb7185;border-radius:999px;padding:5px 9px}
+.completion-icon{display:inline-grid;place-items:center;flex:none;border-radius:50%;background:linear-gradient(135deg,#EC4899,#F43F5E,#FB7185);color:#fff;font-weight:900;line-height:1}
 .completion-control{position:absolute;left:8px;top:8px;width:44px;height:44px;display:grid;place-items:center;border:0;padding:0;border-radius:50%;background:transparent;color:#f9bddb;cursor:pointer}
-.completion-control[aria-disabled="true"]{cursor:default}
+button.completion-status{cursor:pointer;min-height:44px}
+button.completion-status:hover{filter:brightness(1.1)}
+button.completion-status:focus-visible{outline:2px solid #f9a8d4;outline-offset:2px}
 .completion-control:focus-visible{outline:2px solid #f9a8d4;outline-offset:1px}
 .completion-empty{width:30px;height:30px;border-radius:50%;border:2px solid #cf83ae;box-sizing:border-box}
 .completion-empty:hover{background:#4a2037;color:#fff}
-.exercise-row[data-state="done"],.workout-row[data-state="done"]{border-color:#387a61}
+.exercise-row[data-state="done"],.workout-row[data-state="done"]{border-color:#ec4899}
 </style>
 </head>
 <body>
@@ -116,7 +121,7 @@ function migrate(x){
     x.days.forEach(d=>d.exs.forEach(e=>{
       const home=restored.get(e.returnDay)||restored.get(d.id);
       delete e.returnDay;
-      e.sets.forEach(s=>{s.done=false;s.rir=null});
+      e.sets.forEach(s=>{s.done=false;s.rir=null;delete s.completedBy});
       home.push(e);
     }));
     x.days.forEach(d=>{d.exs=restored.get(d.id).sort((a,b)=>a.planOrder-b.planOrder)});
@@ -141,6 +146,16 @@ function moveExercise(S,fromId,exerciseId,toId,permanent){
   const next=e.returnDay?-1:to.exs.findIndex(other=>!other.returnDay&&other.planOrder>e.planOrder);
   if(next<0)to.exs.push(e);
   else to.exs.splice(next,0,e);
+}
+
+function reorderExercise(day,exerciseId,targetId){
+  const from=day.exs.findIndex(e=>e.id===exerciseId);
+  const to=day.exs.findIndex(e=>e.id===targetId);
+  if(from<0||to<0||from===to)return;
+  const order=day.exs.filter(e=>!e.returnDay).map(e=>e.planOrder).sort((a,b)=>a-b);
+  const [exercise]=day.exs.splice(from,1);
+  day.exs.splice(to,0,exercise);
+  day.exs.filter(e=>!e.returnDay).forEach((e,i)=>{e.planOrder=order[i]});
 }
 
 const dk=t=>t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0');
@@ -215,8 +230,10 @@ const dstat=d=>mkst(d.exs.reduce((n,e)=>n+e.sets.length,0),d.exs.reduce((n,e)=>n
 const Check=({s=28})=><span aria-hidden="true" className="completion-icon" style={{width:s,height:s,fontSize:s*.58}}>✓</span>;
 const Ring=({p,s=34})=>{const r=s/2-3.5,c=2*Math.PI*r;return <svg className="shrink-0" width={s} height={s} viewBox={`0 0 ${s} ${s}`} style={{transform:'rotate(-90deg)'}}><circle cx={s/2} cy={s/2} r={r} fill="none" stroke="#5B2A45" strokeWidth="4"/><circle cx={s/2} cy={s/2} r={r} fill="none" stroke="#EC4899" strokeWidth="4" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c*(1-p)}/></svg>};
 
-function CompletionStatus({status,doneLabel='הושלם'}){
+function CompletionStatus({status,doneLabel='הושלם',onUndo,undoLabel='ביטול סימון השלמה'}){
   const {st,k,t}=status;
+  if(st==='done'&&onUndo)return <button type="button" className="completion-status" data-state="done"
+    aria-label={undoLabel} title={undoLabel} onClick={onUndo}><Check s={22}/>{doneLabel}</button>;
   return <span className="completion-status" data-state={st}>
     {st==='done'?<><Check s={22}/>{doneLabel}</>
       :st==='prog'?<><Ring p={k/t} s={22}/>בתהליך</>
@@ -229,7 +246,27 @@ function completeExercises(S,dayId,exerciseId){
   if(!day)return;
   day.exs.forEach((e,i)=>{
     if((exerciseId&&e.id!==exerciseId)||estat(e).st==='done')return;
-    e.sets.forEach(set=>{set.done=true});
+    e.sets.forEach(set=>{
+      if(!set.done){
+        set.done=true;
+        set.completedBy=exerciseId||dayId;
+      }
+    });
+    logEx(S,[dayId,i]);
+  });
+}
+
+function reopenExercises(S,dayId,exerciseId){
+  const day=S.days.find(d=>d.id===dayId);
+  if(!day)return;
+  const exercises=exerciseId?day.exs.filter(e=>e.id===exerciseId):day.exs;
+  const wasBulkMarked=set=>set.done&&(exerciseId?Boolean(set.completedBy):set.completedBy===day.id);
+  const keepEarlierProgress=exercises.some(e=>e.sets.some(wasBulkMarked));
+  day.exs.forEach((e,i)=>{
+    if(!exercises.includes(e))return;
+    const clear=e.sets.filter(set=>set.done&&(!keepEarlierProgress||wasBulkMarked(set)));
+    if(!clear.length)return;
+    clear.forEach(set=>{set.done=false;delete set.completedBy});
     logEx(S,[dayId,i]);
   });
 }
@@ -269,7 +306,11 @@ function Detail({d,i,up,go,back,finish,finishExercise,toast}){
   const e=d.exs[i];const [act,setAct]=useState(0);const [info,setInfo]=useState(false);const [hist,setHist]=useState(false);const [sw,setSw]=useState({j:-1,x:0,drag:false});const sr=useRef(null);
   useEffect(()=>{setAct(0);setHist(false);setSw({j:-1,x:0,drag:false});scrollTo(0,0)},[e.id]);
   const set=(k,v)=>up(s=>{s.days.find(x=>x.id===d.id).exs[i].sets[act][k]=v},[d.id,i]);
-  const setAt=(j,k,v)=>up(s=>{s.days.find(x=>x.id===d.id).exs[i].sets[j][k]=v},[d.id,i]);
+  const setAt=(j,k,v)=>up(s=>{
+    const set=s.days.find(x=>x.id===d.id).exs[i].sets[j];
+    set[k]=v;
+    if(k==='done')delete set.completedBy;
+  },[d.id,i]);
   const setMode=m=>up(s=>{const ee=s.days.find(x=>x.id===d.id).exs[i];ee.mode=m;ee.sets.forEach(t=>{if(m==='band'?!BANDS.includes(t.w):(m==='bw'||m==='kg')&&!isN(t.w))t.w=''})},[d.id,i]);
   const cur=e.sets[act]||e.sets[0];const nx=d.exs[i+1];
   const rows=(e.log||[]).map(l=>({k:l.k,sets:l.sets.map((t,j)=>({t,j})).filter(({t,j})=>t.r!==''||t.rir!=null||t.done||(t.w!==''&&String(t.w)!==String(e.sets[j]&&e.sets[j].tw)))})).filter(x=>x.sets.length);
@@ -315,7 +356,8 @@ function Detail({d,i,up,go,back,finish,finishExercise,toast}){
     <div className="flex flex-wrap items-center gap-2 mb-2">
       <Btn onClick={()=>up(s=>{const l=e.sets[e.sets.length-1];s.days.find(x=>x.id===d.id).exs[i].sets.push({tw:l.tw,tr:l.tr,w:l.w,r:'',rir:null,done:false})},[d.id,i])}>+ סט</Btn>
       {estat(e).st==='done'
-        ?<CompletionStatus status={estat(e)} doneLabel="התרגיל הושלם"/>
+        ?<CompletionStatus status={estat(e)} doneLabel="התרגיל הושלם"
+          undoLabel={`ביטול סימון השלמה לתרגיל ${e.name}`} onUndo={()=>finishExercise(e.id,true)}/>
         :<Btn className="flex-1" onClick={()=>finishExercise(e.id)}>✓ סיימתי את התרגיל</Btn>}
     </div>
     {e.sets.length>e.baseSets&&<div className="text-xs text-[#E3A9C4] mb-3 text-center">להסרת סט שהוספת: החליקי אותו ימינה</div>}
@@ -349,7 +391,7 @@ function Detail({d,i,up,go,back,finish,finishExercise,toast}){
       {i>0&&<Btn className="flex-1" onClick={()=>go(d.exs[i-1].id)}>‹ הקודם</Btn>}
       {!nx&&(dstat(d).st==='done'
         ?<Btn className="flex-1" onClick={back}>חזרה לרשימת התרגילים</Btn>
-        :<Btn pri className="flex-1" onClick={finish}>✓ סיימתי את האימון</Btn>)}
+        :<Btn pri className="flex-1" onClick={()=>finish()}>✓ סיימתי את האימון</Btn>)}
     </div>
   </div>;
 }
@@ -365,31 +407,171 @@ function Thumb({id}){
     {m&&m.img?<img src={m.img} alt="" className="absolute inset-0 w-full h-full object-cover"/>:m&&m.vid?<video src={m.vid+'#t=0.1'} muted playsInline preload="metadata" className="absolute inset-0 w-full h-full object-cover pointer-events-none"/>:<span className="text-3xl opacity-70">🎥</span>}</span>;
 }
 
-function ExerciseRow({e,open,showMove,complete}){
-  const es=estat(e);
+function ExerciseList({exercises,open,showMove,complete,reorder}){
+  const root=useRef(null);
   const press=useRef(null);
-  const held=useRef(false);
-  const cancel=()=>{if(press.current){clearTimeout(press.current.timer);press.current=null}};
-  useEffect(()=>cancel,[]);
-  return <div data-state={es.st} className={`exercise-row relative rounded-[20px] overflow-hidden mb-3 bg-[#2A1220]/90 shadow-md shadow-pink-500/10 ${es.st==='prog'?'border-2 border-pink-500':'border border-[#5B2A45]'}`}>
-    <button type="button" className="exercise-open flex items-stretch w-full text-right min-h-[192px]"
-      onPointerDown={ev=>{
-        if(!ev.isPrimary||ev.button!==0)return;
-        cancel();
-        held.current=false;
-        press.current={id:ev.pointerId,x:ev.clientX,y:ev.clientY,timer:setTimeout(()=>{
-          cancel();
-          held.current=true;
-          showMove(e.id);
-        },550)};
-      }}
-      onPointerMove={ev=>{
-        const p=press.current;
-        if(p&&p.id===ev.pointerId&&Math.hypot(ev.clientX-p.x,ev.clientY-p.y)>10)cancel();
-      }}
-      onPointerUp={cancel} onPointerCancel={cancel} onPointerLeave={cancel}
-      onContextMenu={ev=>{ev.preventDefault();cancel();held.current=true;showMove(e.id)}}
-      onClick={ev=>{if(!held.current||ev.detail===0)open(e.id);held.current=false}}>
+  const suppressedClick=useRef(null);
+  const actions=useRef({reorder,showMove});
+  actions.current={reorder,showMove};
+  const [preview,setPreview]=useState(null);
+
+  const exerciseButton=target=>target.closest('.exercise-open');
+  const exerciseId=target=>exerciseButton(target)?.closest('[data-exercise-id]')?.dataset.exerciseId;
+  const clear=()=>{
+    const p=press.current;
+    if(!p)return;
+    clearTimeout(p.timer);
+    cancelAnimationFrame(p.frame);
+    press.current=null;
+  };
+
+  const targetAt=y=>{
+    const rows=root.current.querySelectorAll('[data-exercise-id]');
+    let closest=Infinity;
+    let id;
+    for(const row of rows){
+      const rect=row.getBoundingClientRect();
+      const distance=Math.abs(y-(rect.top+rect.height/2));
+      if(distance<closest){closest=distance;id=row.dataset.exerciseId}
+    }
+    return id;
+  };
+
+  const track=()=>{
+    const p=press.current;
+    if(!p||!p.dragging)return;
+    const edge=80;
+    const height=window.innerHeight;
+    const delta=p.y<edge?-Math.min(15,(edge-p.y)/5)
+      :p.y>height-edge?Math.min(15,(p.y-height+edge)/5):0;
+    if(delta)window.scrollBy(0,delta);
+    const over=targetAt(p.y)||p.id;
+    if(over!==p.over){
+      p.over=over;
+      setPreview({id:p.id,over});
+    }
+    p.frame=requestAnimationFrame(track);
+  };
+
+  const start=(target,input,key,x,y)=>{
+    const id=exerciseId(target);
+    if(!id)return false;
+    clear();
+    setPreview(null);
+    suppressedClick.current=null;
+    const p={id,input,key,x,startY:y,y,over:id,armed:false,dragging:false};
+    p.timer=setTimeout(()=>{
+      p.armed=true;
+      setPreview({id,over:id});
+    },550);
+    press.current=p;
+    return true;
+  };
+
+  const update=(input,key,x,y)=>{
+    const p=press.current;
+    if(!p||p.input!==input||p.key!==key)return false;
+    const distance=Math.hypot(x-p.x,y-p.startY);
+    if(!p.armed){
+      if(distance>10){
+        if(input==='pointer')suppressedClick.current=p.id;
+        clear();
+      }
+      return false;
+    }
+    p.y=y;
+    if(!p.dragging&&distance>10){
+      p.dragging=true;
+      track();
+    }
+    return true;
+  };
+
+  const end=(input,key,cancelled=false)=>{
+    const p=press.current;
+    if(!p||p.input!==input||p.key!==key)return false;
+    clear();
+    setPreview(null);
+    if(!p.armed||cancelled)return false;
+    suppressedClick.current=p.id;
+    if(p.dragging){
+      const target=targetAt(p.y);
+      if(target&&target!==p.id)actions.current.reorder(p.id,target);
+    }else{
+      actions.current.showMove(p.id);
+    }
+    return true;
+  };
+
+  useEffect(()=>{
+    const el=root.current;
+    const touchStart=ev=>{
+      if(ev.touches.length!==1){
+        if(press.current?.input==='touch')end('touch',press.current.key,true);
+        return;
+      }
+      const t=ev.changedTouches[0];
+      start(ev.target,'touch',t.identifier,t.clientX,t.clientY);
+    };
+    const touchMove=ev=>{
+      const t=Array.from(ev.changedTouches).find(touch=>touch.identifier===press.current?.key);
+      if(t&&update('touch',t.identifier,t.clientX,t.clientY)&&ev.cancelable)ev.preventDefault();
+    };
+    const touchEnd=ev=>{
+      const t=Array.from(ev.changedTouches).find(touch=>touch.identifier===press.current?.key);
+      if(t&&end('touch',t.identifier)&&ev.cancelable)ev.preventDefault();
+    };
+    const touchCancel=()=>{
+      if(press.current?.input==='touch')end('touch',press.current.key,true);
+    };
+    el.addEventListener('touchstart',touchStart,{passive:true});
+    el.addEventListener('touchmove',touchMove,{passive:false});
+    el.addEventListener('touchend',touchEnd,{passive:false});
+    el.addEventListener('touchcancel',touchCancel);
+    return ()=>{
+      clear();
+      el.removeEventListener('touchstart',touchStart);
+      el.removeEventListener('touchmove',touchMove);
+      el.removeEventListener('touchend',touchEnd);
+      el.removeEventListener('touchcancel',touchCancel);
+    };
+  },[]);
+
+  const from=preview?exercises.findIndex(e=>e.id===preview.id):-1;
+  return <div ref={root}
+    onPointerDown={ev=>{
+      if(ev.pointerType==='touch'||!ev.isPrimary||ev.button!==0)return;
+      if(start(ev.target,'pointer',ev.pointerId,ev.clientX,ev.clientY)){
+        exerciseButton(ev.target).setPointerCapture(ev.pointerId);
+      }
+    }}
+    onPointerMove={ev=>update('pointer',ev.pointerId,ev.clientX,ev.clientY)}
+    onPointerUp={ev=>end('pointer',ev.pointerId)}
+    onPointerCancel={ev=>end('pointer',ev.pointerId,true)}
+    onDragStart={ev=>{if(exerciseId(ev.target))ev.preventDefault()}}
+    onContextMenu={ev=>{
+      const id=exerciseId(ev.target);
+      if(!id)return;
+      ev.preventDefault();
+      if(!press.current&&suppressedClick.current!==id)showMove(id);
+    }}
+    onClickCapture={ev=>{
+      if(ev.detail>0&&suppressedClick.current===exerciseId(ev.target)){
+        ev.preventDefault();
+        ev.stopPropagation();
+        suppressedClick.current=null;
+      }
+    }}>
+    {exercises.map((e,i)=><ExerciseRow key={e.id} e={e} open={open} showMove={showMove} complete={complete}
+      dragging={preview?.id===e.id} drop={preview?.over===e.id&&i!==from?(i<from?'before':'after'):undefined}/>)}
+  </div>;
+}
+
+function ExerciseRow({e,open,showMove,complete,dragging,drop}){
+  const es=estat(e);
+  return <div data-exercise-id={e.id} data-dragging={dragging||undefined} data-drop={drop} data-state={es.st}
+    className={`exercise-row relative rounded-[20px] overflow-hidden mb-3 bg-[#2A1220]/90 shadow-md shadow-pink-500/10 ${es.st==='prog'?'border-2 border-pink-500':'border border-[#5B2A45]'}`}>
+    <button type="button" className="exercise-open flex items-stretch w-full text-right min-h-[192px]" onClick={()=>open(e.id)}>
       <Thumb id={e.id}/>
       <span className="flex-1 min-w-0 p-3 flex flex-col justify-between gap-2">
         <span className="font-bold text-base leading-snug">{e.name}</span>
@@ -401,16 +583,16 @@ function ExerciseRow({e,open,showMove,complete}){
       </span>
     </button>
     <button type="button" className="completion-control"
-      aria-label={es.st==='done'?`התרגיל הושלם: ${e.name}`:`סימון תרגיל כהושלם: ${e.name}`}
-      aria-disabled={es.st==='done'} onClick={()=>{if(es.st!=='done')complete(e.id)}}>
+      aria-label={es.st==='done'?`ביטול סימון השלמה לתרגיל ${e.name}`:`סימון תרגיל כהושלם: ${e.name}`}
+      aria-pressed={es.st==='done'} onClick={()=>complete(e.id,es.st==='done')}>
       {es.st==='done'?<Check s={32}/>:es.st==='prog'?<Ring p={es.k/es.t} s={32}/>:<span aria-hidden="true" className="completion-empty"/>}
     </button>
-    <button type="button" onClick={()=>showMove(e.id)} aria-label={`העברת תרגיל: ${e.name}`} aria-haspopup="dialog"
+    <button type="button" onClick={()=>showMove(e.id)} aria-label={`אפשרויות לתרגיל: ${e.name}`} aria-haspopup="dialog"
       className="absolute left-2 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-[#331628] border border-[#5B2A45] text-xl text-pink-300">⋯</button>
   </div>;
 }
 
-function MoveDialog({e,days,close,move}){
+function MoveDialog({e,days,close,move,upExercise,downExercise}){
   const [target,setTarget]=useState('');
   const dialog=useRef(null);
   useEffect(()=>{
@@ -420,8 +602,12 @@ function MoveDialog({e,days,close,move}){
   },[]);
   return <dialog ref={dialog} aria-labelledby="move-title" onCancel={ev=>{ev.preventDefault();close()}}
     className="move-dialog m-auto w-[calc(100%_-_2rem)] max-w-sm max-h-[85vh] overflow-auto p-4 rounded-[20px] border border-[#5B2A45] bg-[#2A1220] text-[#FDF2F8]">
-    <h2 id="move-title" className="text-xl font-extrabold">העברת תרגיל ליום אחר</h2>
+    <h2 id="move-title" className="text-xl font-extrabold">אפשרויות לתרגיל</h2>
     <p className="text-sm text-[#E3A9C4] mb-4">{e.name}</p>
+    <div className="flex gap-2 mb-4">
+      <Btn className="flex-1 disabled:opacity-50" disabled={!upExercise} onClick={upExercise}>↑ הזזה למעלה</Btn>
+      <Btn className="flex-1 disabled:opacity-50" disabled={!downExercise} onClick={downExercise}>↓ הזזה למטה</Btn>
+    </div>
     <label htmlFor="move-day" className="block font-bold mb-1">לאיזה יום להעביר?</label>
     <select id="move-day" autoFocus value={target} onChange={ev=>setTarget(ev.target.value)}
       className="w-full p-3 rounded-xl border border-[#5B2A45] bg-[#331628] mb-4">
@@ -438,8 +624,17 @@ function MoveDialog({e,days,close,move}){
 
 function DayList({d,days,up,open,finish,finishExercise,toast}){
   const [moveId,setMoveId]=useState(null);
-  const moving=d.exs.find(e=>e.id===moveId);
+  const moveIndex=d.exs.findIndex(e=>e.id===moveId);
+  const moving=d.exs[moveIndex];
   const status=dstat(d);
+  const reorder=(id,targetId)=>{
+    up(s=>reorderExercise(s.days.find(day=>day.id===d.id),id,targetId));
+    toast(d.exs.find(e=>e.id===id)?.returnDay?'הסדר של התרגיל עודכן לשבוע הזה ✓':'סדר התרגילים נשמר ✓');
+  };
+  const reorderFromMenu=target=>{
+    reorder(moveId,target.id);
+    setMoveId(null);
+  };
   const move=(toId,permanent)=>{
     up(s=>moveExercise(s,d.id,moveId,toId,permanent));
     setMoveId(null);
@@ -453,19 +648,24 @@ function DayList({d,days,up,open,finish,finishExercise,toast}){
     <div className="text-sm text-[#E3A9C4] mb-2.5">{d.sub} • {d.exs.length} תרגילים • {d.exs.reduce((t,e)=>t+e.sets.length,0)} סטים</div>
     <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
       <div className="flex flex-wrap items-center gap-2">
-        <CompletionStatus status={status} doneLabel="האימון הושלם"/>
+        <CompletionStatus status={status} doneLabel="האימון הושלם"
+          undoLabel={`ביטול סימון השלמה לאימון של יום ${d.name}`} onUndo={()=>finish(true)}/>
         {status.st==='prog'&&<span className="text-sm text-[#E3A9C4]">{status.k} מתוך {status.t} סטים</span>}
       </div>
-      {status.st!=='done'&&d.exs.length>0&&<Btn onClick={finish}>✓ סיימתי את האימון</Btn>}
+      {status.st!=='done'&&d.exs.length>0&&<Btn onClick={()=>finish()}>✓ סיימתי את האימון</Btn>}
     </div>
     {d.home&&<div className="inline-block bg-[#331628] border border-[#5B2A45] text-pink-300 rounded-full px-3 py-1.5 text-[13px] font-bold mb-2.5">🏠 אימון ביתי (משקולות יד, גומייה ומשקל גוף)</div>}
-    {d.exs.map(e=><ExerciseRow key={e.id} e={e} open={open} showMove={setMoveId} complete={finishExercise}/>)}
+    {d.exs.length>1&&<p className="text-sm text-[#E3A9C4] mb-2">לחיצה ארוכה וגרירה משנות את סדר התרגילים</p>}
+    <ExerciseList exercises={d.exs} open={open} showMove={setMoveId} complete={finishExercise} reorder={reorder}/>
     {moving&&<MoveDialog key={moving.id} e={moving} days={days.filter(x=>x.id!==d.id)}
-      close={()=>setMoveId(null)} move={move}/>}
+      close={()=>setMoveId(null)} move={move}
+      upExercise={moveIndex>0?()=>reorderFromMenu(d.exs[moveIndex-1]):null}
+      downExercise={moveIndex<d.exs.length-1?()=>reorderFromMenu(d.exs[moveIndex+1]):null}/>}
     {d.exs.length>0&&<div className="mb-3">
       {status.st==='done'
-        ?<div className="flex justify-center"><CompletionStatus status={status} doneLabel="האימון הושלם"/></div>
-        :<Btn pri onClick={finish}>✓ סיימתי את האימון</Btn>}
+        ?<div className="flex justify-center"><CompletionStatus status={status} doneLabel="האימון הושלם"
+          undoLabel={`ביטול סימון השלמה לאימון של יום ${d.name}`} onUndo={()=>finish(true)}/></div>
+        :<Btn pri onClick={()=>finish()}>✓ סיימתי את האימון</Btn>}
     </div>}
     {adding?<Card><input className="tin w-full border-[1.5px] border-[#5B2A45] rounded-2xl p-3 text-base mb-2" placeholder="שם התרגיל החדש" value={name} onChange={e=>setName(e.target.value)}/>
       <div className="flex gap-2"><Btn className="flex-1" onClick={()=>add('L')}>+ פלג גוף תחתון</Btn><Btn className="flex-1" onClick={()=>add('U')}>+ פלג גוף עליון</Btn></div></Card>
@@ -481,9 +681,12 @@ function Week({S,go,finish}){
     <div className="text-sm text-[#E3A9C4]">{fmtD(dk(sd))} – {fmtD(dk(ed))}</div>
     <div className="text-sm text-[#E3A9C4] mb-3">{done} מתוך {sts.length} אימונים הושלמו</div>
     {sts.map(({d,t,k,st})=><div key={d.id} data-state={st} className={`workout-row rounded-[20px] mb-3 bg-[#2A1220]/90 shadow-md shadow-pink-500/10 ${st==='prog'?'border-2 border-pink-500':'border border-[#5B2A45]'}`}>
+      <div className="flex items-center min-h-[44px] px-4 pt-3">
+        <CompletionStatus status={{t,k,st}} undoLabel={`ביטול סימון השלמה לאימון של יום ${d.name}`}
+          onUndo={()=>finish(d.id,true)}/>
+      </div>
       <button type="button" onClick={()=>go(d.id)} className="relative block w-full text-right rounded-[20px] p-4">
-        <div className="flex items-center min-h-[30px]"><CompletionStatus status={{t,k,st}}/></div>
-        <div className="mt-6 pl-8"><div className="text-[26px] font-extrabold leading-tight">{d.title}</div>
+        <div className="pl-8"><div className="text-[26px] font-extrabold leading-tight">{d.title}</div>
           <div className="text-[#E3A9C4] text-sm mt-1">יום {d.name} • {d.sub} • {d.exs.length} תרגילים • {t} סטים</div></div>
         {st==='prog'&&<div className="mt-3 pl-8"><div className="h-[6px] rounded-full bg-[#4A2037] overflow-hidden"><i className="block h-full acc" style={{width:Math.round(k/t*100)+'%'}}/></div><div className="text-xs text-[#E3A9C4] mt-1">{k} מתוך {t} סטים</div></div>}
         <span className="absolute left-4 bottom-4 text-2xl text-white/80 leading-none">‹</span>
@@ -493,7 +696,7 @@ function Week({S,go,finish}){
           onClick={()=>finish(d.id)}>✓ סיימתי את האימון</Btn>
       </div>}
     </div>)}
-    <div className="text-center text-[11px] text-[#9B6B85] mt-4">גרסה 17.12.6</div>
+    <div className="text-center text-[11px] text-[#9B6B85] mt-4">גרסה 17.12.8</div>
   </div>;
 }
 
@@ -548,14 +751,14 @@ function App(){
   },[]);
   const toast=m=>{setMsg(m);setTimeout(()=>setMsg(''),2200)};
   const d=S.days.find(x=>x.id===tab);
-  const finishExercise=(did,eid)=>{
-    up(s=>completeExercises(s,did,eid));
-    toast('התרגיל הושלם ✓');
+  const finishExercise=(did,eid,undo=false)=>{
+    up(s=>undo?reopenExercises(s,did,eid):completeExercises(s,did,eid));
+    toast(undo?'סימון השלמת התרגיל בוטל':'התרגיל הושלם ✓');
   };
-  const finish=did=>{
-    up(s=>completeExercises(s,did));
+  const finish=(did,undo=false)=>{
+    up(s=>undo?reopenExercises(s,did):completeExercises(s,did));
     setEx(null);
-    toast('האימון הושלם ✓');
+    toast(undo?'סימון השלמת האימון בוטל':'האימון הושלם ✓');
   };
   const dd=ex&&S.days.find(x=>x.exs.some(e=>e.id===ex)),idx=dd?dd.exs.findIndex(e=>e.id===ex):-1;
   const rc=S.days.reduce((n,dy)=>n+dy.exs.filter(e=>suggest(e)).length,0);
@@ -565,7 +768,7 @@ function App(){
     <div className="sticky top-0 z-10 flex gap-1 p-1.5 mb-3.5 bg-[#2A1220]/75 backdrop-blur-md border border-[#5B2A45] rounded-[18px] shadow-lg shadow-pink-500/10">
       {tabs.map(([id,a,b])=><button key={id} onClick={()=>{setTab(id);setEx(null)}} className={`flex-1 rounded-xl py-2.5 px-1 min-h-[46px] font-bold text-[13px] leading-tight ${tab===id?'acc text-white shadow-md shadow-rose-400/40':'text-[#E3A9C4]'}`}>{a}<small className="block font-medium text-[11px] opacity-85">{b}</small></button>)}
     </div>
-    {tab==='sum'?<Summary S={S} up={up} toast={toast}/>:tab==='wk'?<Week S={S} go={id=>{setTab(id);setEx(null)}} finish={finish}/>:ex&&dd&&idx>=0?<Detail d={dd} i={idx} up={up} go={setEx} back={()=>setEx(null)} finish={()=>finish(dd.id)} finishExercise={id=>finishExercise(dd.id,id)} toast={toast}/>:<DayList key={d.id} d={d} days={S.days} up={up} open={setEx} finish={()=>finish(d.id)} finishExercise={id=>finishExercise(d.id,id)} toast={toast}/>}
+    {tab==='sum'?<Summary S={S} up={up} toast={toast}/>:tab==='wk'?<Week S={S} go={id=>{setTab(id);setEx(null)}} finish={finish}/>:ex&&dd&&idx>=0?<Detail d={dd} i={idx} up={up} go={setEx} back={()=>setEx(null)} finish={()=>finish(dd.id)} finishExercise={(id,undo)=>finishExercise(dd.id,id,undo)} toast={toast}/>:<DayList key={d.id} d={d} days={S.days} up={up} open={setEx} finish={undo=>finish(d.id,undo)} finishExercise={(id,undo)=>finishExercise(d.id,id,undo)} toast={toast}/>}
     {msg&&<div className="fixed bottom-5 left-1/2 -translate-x-1/2 acc text-white px-5 py-3 rounded-full font-extrabold shadow-xl z-20">{msg}</div>}
   </div>;
 }
