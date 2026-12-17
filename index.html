@@ -32,6 +32,15 @@ textarea,input.tin{font-family:inherit;color:#FDF2F8}
 .exercise-open{touch-action:pan-y;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .exercise-open img{-webkit-user-drag:none}
 .move-dialog::backdrop{background:rgba(0,0,0,.65)}
+.completion-status{display:inline-flex;align-items:center;gap:8px;font-weight:800;line-height:1.25}
+.completion-status[data-state="done"]{color:#f5fdf8;background:#183b32;border:1px solid #387a61;border-radius:999px;padding:5px 9px}
+.completion-icon{display:inline-grid;place-items:center;flex:none;border-radius:50%;background:#a7f3d0;color:#123629;font-weight:900;line-height:1}
+.completion-control{position:absolute;left:8px;top:8px;width:44px;height:44px;display:grid;place-items:center;border:0;padding:0;border-radius:50%;background:transparent;color:#f9bddb;cursor:pointer}
+.completion-control[aria-disabled="true"]{cursor:default}
+.completion-control:focus-visible{outline:2px solid #f9a8d4;outline-offset:1px}
+.completion-empty{width:30px;height:30px;border-radius:50%;border:2px solid #cf83ae;box-sizing:border-box}
+.completion-empty:hover{background:#4a2037;color:#fff}
+.exercise-row[data-state="done"],.workout-row[data-state="done"]{border-color:#387a61}
 </style>
 </head>
 <body>
@@ -202,8 +211,27 @@ const Tag=({g,children})=><span className="inline-block text-xs font-bold rounde
 const mkst=(t,k)=>({t,k,st:k===0?'none':k===t?'done':'prog'});
 const estat=e=>mkst(e.sets.length,e.sets.filter(s=>s.done).length);
 const dstat=d=>mkst(d.exs.reduce((n,e)=>n+e.sets.length,0),d.exs.reduce((n,e)=>n+e.sets.filter(s=>s.done).length,0));
-const Check=({s=36})=><span className="rounded-full acc grid place-items-center text-white font-extrabold shrink-0" style={{width:s,height:s,fontSize:s*0.5}}>✓</span>;
+const Check=({s=28})=><span aria-hidden="true" className="completion-icon" style={{width:s,height:s,fontSize:s*.58}}>✓</span>;
 const Ring=({p,s=34})=>{const r=s/2-3.5,c=2*Math.PI*r;return <svg className="shrink-0" width={s} height={s} viewBox={`0 0 ${s} ${s}`} style={{transform:'rotate(-90deg)'}}><circle cx={s/2} cy={s/2} r={r} fill="none" stroke="#5B2A45" strokeWidth="4"/><circle cx={s/2} cy={s/2} r={r} fill="none" stroke="#EC4899" strokeWidth="4" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c*(1-p)}/></svg>};
+
+function CompletionStatus({status,doneLabel='הושלם'}){
+  const {st,k,t}=status;
+  return <span className="completion-status" data-state={st}>
+    {st==='done'?<><Check s={22}/>{doneLabel}</>
+      :st==='prog'?<><Ring p={k/t} s={22}/>בתהליך</>
+      :<span className="text-[#E3A9C4] font-medium">עוד לא התחלת</span>}
+  </span>;
+}
+
+function completeExercises(S,dayId,exerciseId){
+  const day=S.days.find(d=>d.id===dayId);
+  if(!day)return;
+  day.exs.forEach((e,i)=>{
+    if((exerciseId&&e.id!==exerciseId)||estat(e).st==='done')return;
+    e.sets.forEach(set=>{set.done=true});
+    logEx(S,[dayId,i]);
+  });
+}
 
 function Video({id,toast}){
   const [has,setHas]=useState(false);const [img,setImg]=useState(null);const [vurl,setVurl]=useState(null);const [full,setFull]=useState(false);const [busy,setBusy]=useState(false);
@@ -236,7 +264,7 @@ function Video({id,toast}){
 
 const RIR=[['5','קל'],['4','בינוני'],['3','בינוני-קשה'],['2','קשה'],['1','קשה מאוד'],['0','כשל']];
 
-function Detail({d,i,up,go,back,finish,toast}){
+function Detail({d,i,up,go,back,finish,finishExercise,toast}){
   const e=d.exs[i];const [act,setAct]=useState(0);const [info,setInfo]=useState(false);const [hist,setHist]=useState(false);const [sw,setSw]=useState({j:-1,x:0,drag:false});const sr=useRef(null);
   useEffect(()=>{setAct(0);setHist(false);setSw({j:-1,x:0,drag:false});scrollTo(0,0)},[e.id]);
   const set=(k,v)=>up(s=>{s.days.find(x=>x.id===d.id).exs[i].sets[act][k]=v},[d.id,i]);
@@ -283,7 +311,12 @@ function Detail({d,i,up,go,back,finish,toast}){
           </div>
         </div>
       </div></div>)})}
-    <Btn className="mb-1" onClick={()=>up(s=>{const l=e.sets[e.sets.length-1];s.days.find(x=>x.id===d.id).exs[i].sets.push({tw:l.tw,tr:l.tr,w:l.w,r:'',rir:null,done:false})},[d.id,i])}>+ סט</Btn>
+    <div className="flex flex-wrap items-center gap-2 mb-2">
+      <Btn onClick={()=>up(s=>{const l=e.sets[e.sets.length-1];s.days.find(x=>x.id===d.id).exs[i].sets.push({tw:l.tw,tr:l.tr,w:l.w,r:'',rir:null,done:false})},[d.id,i])}>+ סט</Btn>
+      {estat(e).st==='done'
+        ?<CompletionStatus status={estat(e)} doneLabel="התרגיל הושלם"/>
+        :<Btn className="flex-1" onClick={()=>finishExercise(e.id)}>✓ סיימתי את התרגיל</Btn>}
+    </div>
     {e.sets.length>e.baseSets&&<div className="text-xs text-[#E3A9C4] mb-3 text-center">להסרת סט שהוספת: החליקי אותו ימינה</div>}
     <Card>
       <h3 className="font-extrabold text-[17px] mb-3 flex items-center gap-2">כמה חזרות נשארו לך עד כשל?
@@ -313,7 +346,9 @@ function Detail({d,i,up,go,back,finish,toast}){
         <span className="shrink-0 flex items-end p-3"><span className="text-2xl text-white/80 leading-none">‹</span></span></button></div>}
     <div className="flex gap-2 my-2.5">
       {i>0&&<Btn className="flex-1" onClick={()=>go(d.exs[i-1].id)}>‹ הקודם</Btn>}
-      {!nx&&<Btn pri className="flex-1" onClick={finish}>✓ סיימתי את האימון</Btn>}
+      {!nx&&(dstat(d).st==='done'
+        ?<Btn className="flex-1" onClick={back}>חזרה לרשימת התרגילים</Btn>
+        :<Btn pri className="flex-1" onClick={finish}>✓ סיימתי את האימון</Btn>)}
     </div>
   </div>;
 }
@@ -329,13 +364,13 @@ function Thumb({id}){
     {m&&m.img?<img src={m.img} alt="" className="absolute inset-0 w-full h-full object-cover"/>:m&&m.vid?<video src={m.vid+'#t=0.1'} muted playsInline preload="metadata" className="absolute inset-0 w-full h-full object-cover pointer-events-none"/>:<span className="text-3xl opacity-70">🎥</span>}</span>;
 }
 
-function ExerciseRow({e,open,showMove}){
+function ExerciseRow({e,open,showMove,complete}){
   const es=estat(e);
   const press=useRef(null);
   const held=useRef(false);
   const cancel=()=>{if(press.current){clearTimeout(press.current.timer);press.current=null}};
   useEffect(()=>cancel,[]);
-  return <div className={`relative rounded-[20px] overflow-hidden mb-3 bg-[#2A1220]/90 shadow-md shadow-pink-500/10 ${es.st==='prog'?'border-2 border-pink-500':'border border-[#5B2A45]'}`}>
+  return <div data-state={es.st} className={`exercise-row relative rounded-[20px] overflow-hidden mb-3 bg-[#2A1220]/90 shadow-md shadow-pink-500/10 ${es.st==='prog'?'border-2 border-pink-500':'border border-[#5B2A45]'}`}>
     <button type="button" className="exercise-open flex items-stretch w-full text-right min-h-[192px]"
       onPointerDown={ev=>{
         if(!ev.isPrimary||ev.button!==0)return;
@@ -360,9 +395,14 @@ function ExerciseRow({e,open,showMove}){
         <span><span className="block text-sm text-[#E3A9C4] mb-1">{es.st==='prog'?es.k+' מתוך '+es.t+' סטים':es.t+' סטים'}</span><Tag g={e.g}/></span>
       </span>
       <span className="shrink-0 flex flex-col justify-between items-center py-3 px-3">
-        <span className="w-9 h-9 grid place-items-center">{es.st==='done'?<Check/>:es.st==='prog'?<Ring p={es.k/es.t}/>:null}</span>
+        <span aria-hidden="true" className="w-9 h-9"/>
         <span className="text-2xl text-white/80 leading-none">‹</span>
       </span>
+    </button>
+    <button type="button" className="completion-control"
+      aria-label={es.st==='done'?`התרגיל הושלם: ${e.name}`:`סימון תרגיל כהושלם: ${e.name}`}
+      aria-disabled={es.st==='done'} onClick={()=>{if(es.st!=='done')complete(e.id)}}>
+      {es.st==='done'?<Check s={32}/>:es.st==='prog'?<Ring p={es.k/es.t} s={32}/>:<span aria-hidden="true" className="completion-empty"/>}
     </button>
     <button type="button" onClick={()=>showMove(e.id)} aria-label={`העברת תרגיל: ${e.name}`} aria-haspopup="dialog"
       className="absolute left-2 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-[#331628] border border-[#5B2A45] text-xl text-pink-300">⋯</button>
@@ -395,7 +435,7 @@ function MoveDialog({e,days,close,move}){
   </dialog>;
 }
 
-function DayList({d,days,up,open,finish,toast}){
+function DayList({d,days,up,open,finish,finishExercise,toast}){
   const [moveId,setMoveId]=useState(null);
   const moving=d.exs.find(e=>e.id===moveId);
   const status=dstat(d);
@@ -410,14 +450,20 @@ function DayList({d,days,up,open,finish,toast}){
   return <div>
     <h1 className="acct text-[26px] font-extrabold leading-tight">יום {d.name} — {d.title}</h1>
     <div className="text-sm text-[#E3A9C4] mb-2.5">{d.sub} • {d.exs.length} תרגילים • {d.exs.reduce((t,e)=>t+e.sets.length,0)} סטים</div>
-    {(()=>{const ds=dstat(d);return ds.st==='none'?null:<div className="flex items-center gap-2 mb-2.5 text-sm font-bold">{ds.st==='done'?<><Check s={26}/>הושלם</>:<><Ring p={ds.k/ds.t} s={26}/>בתהליך • {ds.k} מתוך {ds.t} סטים</>}</div>})()}
+    <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <CompletionStatus status={status} doneLabel="האימון הושלם"/>
+        {status.st==='prog'&&<span className="text-sm text-[#E3A9C4]">{status.k} מתוך {status.t} סטים</span>}
+      </div>
+      {status.st!=='done'&&d.exs.length>0&&<Btn onClick={finish}>✓ סיימתי את האימון</Btn>}
+    </div>
     {d.home&&<div className="inline-block bg-[#331628] border border-[#5B2A45] text-pink-300 rounded-full px-3 py-1.5 text-[13px] font-bold mb-2.5">🏠 אימון ביתי (משקולות יד, גומייה ומשקל גוף)</div>}
-    {d.exs.map(e=><ExerciseRow key={e.id} e={e} open={open} showMove={setMoveId}/>)}
+    {d.exs.map(e=><ExerciseRow key={e.id} e={e} open={open} showMove={setMoveId} complete={finishExercise}/>)}
     {moving&&<MoveDialog key={moving.id} e={moving} days={days.filter(x=>x.id!==d.id)}
       close={()=>setMoveId(null)} move={move}/>}
     {d.exs.length>0&&<div className="mb-3">
       {status.st==='done'
-        ?<div className="flex items-center justify-center gap-2 p-3 font-bold text-pink-300"><Check s={26}/>האימון הושלם</div>
+        ?<div className="flex justify-center"><CompletionStatus status={status} doneLabel="האימון הושלם"/></div>
         :<Btn pri onClick={finish}>✓ סיימתי את האימון</Btn>}
     </div>}
     {adding?<Card><input className="tin w-full border-[1.5px] border-[#5B2A45] rounded-2xl p-3 text-base mb-2" placeholder="שם התרגיל החדש" value={name} onChange={e=>setName(e.target.value)}/>
@@ -433,14 +479,14 @@ function Week({S,go}){
     <h1 className="acct text-[26px] font-extrabold leading-tight">השבוע שלי</h1>
     <div className="text-sm text-[#E3A9C4]">{fmtD(dk(sd))} – {fmtD(dk(ed))}</div>
     <div className="text-sm text-[#E3A9C4] mb-3">{done} מתוך {sts.length} אימונים הושלמו</div>
-    {sts.map(({d,t,k,st})=><button key={d.id} onClick={()=>go(d.id)} className={`relative block w-full text-right rounded-[20px] p-4 mb-3 bg-[#2A1220]/90 shadow-md shadow-pink-500/10 ${st==='prog'?'border-2 border-pink-500':'border border-[#5B2A45]'}`}>
-      <div className="flex items-center gap-2 font-bold min-h-[30px]">{st==='done'?<><Check s={28}/>הושלם</>:st==='prog'?<><Ring p={k/t} s={28}/>בתהליך</>:<span className="text-[#E3A9C4] font-medium">עוד לא התחלת</span>}</div>
+    {sts.map(({d,t,k,st})=><button key={d.id} data-state={st} onClick={()=>go(d.id)} className={`workout-row relative block w-full text-right rounded-[20px] p-4 mb-3 bg-[#2A1220]/90 shadow-md shadow-pink-500/10 ${st==='prog'?'border-2 border-pink-500':'border border-[#5B2A45]'}`}>
+      <div className="flex items-center min-h-[30px]"><CompletionStatus status={{t,k,st}}/></div>
       <div className="mt-6 pl-8"><div className="text-[26px] font-extrabold leading-tight">{d.title}</div>
         <div className="text-[#E3A9C4] text-sm mt-1">יום {d.name} • {d.sub} • {d.exs.length} תרגילים • {t} סטים</div></div>
       {st==='prog'&&<div className="mt-3 pl-8"><div className="h-[6px] rounded-full bg-[#4A2037] overflow-hidden"><i className="block h-full acc" style={{width:Math.round(k/t*100)+'%'}}/></div><div className="text-xs text-[#E3A9C4] mt-1">{k} מתוך {t} סטים</div></div>}
       <span className="absolute left-4 bottom-4 text-2xl text-white/80 leading-none">‹</span>
     </button>)}
-    <div className="text-center text-[11px] text-[#9B6B85] mt-4">גרסה 17.12.4</div>
+    <div className="text-center text-[11px] text-[#9B6B85] mt-4">גרסה 17.12.5</div>
   </div>;
 }
 
@@ -495,15 +541,12 @@ function App(){
   },[]);
   const toast=m=>{setMsg(m);setTimeout(()=>setMsg(''),2200)};
   const d=S.days.find(x=>x.id===tab);
+  const finishExercise=(did,eid)=>{
+    up(s=>completeExercises(s,did,eid));
+    toast('התרגיל הושלם ✓');
+  };
   const finish=did=>{
-    up(s=>{
-      const day=s.days.find(x=>x.id===did);
-      day.exs.forEach((e,i)=>{
-        if(e.sets.every(set=>set.done))return;
-        e.sets.forEach(set=>{set.done=true});
-        logEx(s,[did,i]);
-      });
-    });
+    up(s=>completeExercises(s,did));
     setEx(null);
     toast('האימון הושלם ✓');
   };
@@ -515,7 +558,7 @@ function App(){
     <div className="sticky top-0 z-10 flex gap-1 p-1.5 mb-3.5 bg-[#2A1220]/75 backdrop-blur-md border border-[#5B2A45] rounded-[18px] shadow-lg shadow-pink-500/10">
       {tabs.map(([id,a,b])=><button key={id} onClick={()=>{setTab(id);setEx(null)}} className={`flex-1 rounded-xl py-2.5 px-1 min-h-[46px] font-bold text-[13px] leading-tight ${tab===id?'acc text-white shadow-md shadow-rose-400/40':'text-[#E3A9C4]'}`}>{a}<small className="block font-medium text-[11px] opacity-85">{b}</small></button>)}
     </div>
-    {tab==='sum'?<Summary S={S} up={up} toast={toast}/>:tab==='wk'?<Week S={S} go={id=>{setTab(id);setEx(null)}}/>:ex&&dd&&idx>=0?<Detail d={dd} i={idx} up={up} go={setEx} back={()=>setEx(null)} finish={()=>finish(dd.id)} toast={toast}/>:<DayList key={d.id} d={d} days={S.days} up={up} open={setEx} finish={()=>finish(d.id)} toast={toast}/>}
+    {tab==='sum'?<Summary S={S} up={up} toast={toast}/>:tab==='wk'?<Week S={S} go={id=>{setTab(id);setEx(null)}}/>:ex&&dd&&idx>=0?<Detail d={dd} i={idx} up={up} go={setEx} back={()=>setEx(null)} finish={()=>finish(dd.id)} finishExercise={id=>finishExercise(dd.id,id)} toast={toast}/>:<DayList key={d.id} d={d} days={S.days} up={up} open={setEx} finish={()=>finish(d.id)} finishExercise={id=>finishExercise(d.id,id)} toast={toast}/>}
     {msg&&<div className="fixed bottom-5 left-1/2 -translate-x-1/2 acc text-white px-5 py-3 rounded-full font-extrabold shadow-xl z-20">{msg}</div>}
   </div>;
 }
