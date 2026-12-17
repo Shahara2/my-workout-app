@@ -15,9 +15,9 @@
 <link rel="preconnect" href="https://unpkg.com" crossorigin>
 <link rel="preconnect" href="https://cdn.tailwindcss.com">
 <script src="https://cdn.tailwindcss.com/3.4.17"></script>
-<script crossorigin src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
-<script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
-<script src="https://unpkg.com/@babel/standalone@7.26.4/babel.min.js"></script>
+<script crossorigin src="https://unpkg.com/react@18.3.1/umd/react.production.min.js" onerror='document.write("<script src=https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js><\/script>")'></script>
+<script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js" onerror='document.write("<script src=https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js><\/script>")'></script>
+<script src="https://unpkg.com/@babel/standalone@7.26.4/babel.min.js" onerror='document.write("<script src=https://cdn.jsdelivr.net/npm/@babel/standalone@7.26.4/babel.min.js><\/script>")'></script>
 <style>
 body{font-family:"Heebo","Assistant",system-ui,-apple-system,"Segoe UI",Arial,sans-serif;color:#FDF2F8;color-scheme:dark;background:linear-gradient(160deg,#1C0B14 0%,#2A0F1E 50%,#220C19 100%) fixed;min-height:100vh;-webkit-tap-highlight-color:transparent}
 .acc{background:linear-gradient(135deg,#EC4899 0%,#F43F5E 50%,#FB7185 100%)}
@@ -32,8 +32,15 @@ textarea,input.tin{font-family:inherit;color:#FDF2F8}
 </style>
 </head>
 <body>
-<div id="root"></div>
-<script type="text/babel">
+<div id="root"><div id="boot" style="padding:48px 20px;text-align:center;color:#E3A9C4;font-family:system-ui,sans-serif">⏳ טוען את האפליקציה...</div></div>
+<script>
+(function(){
+  function show(t){var e=document.getElementById('diag');if(!e){e=document.createElement('pre');e.id='diag';e.style.cssText='white-space:pre-wrap;direction:ltr;text-align:left;margin:16px;padding:12px;border-radius:12px;background:#3A1A2C;color:#FDF2F8;font-size:12px;line-height:1.5';document.body.appendChild(e)}e.textContent=t}
+  window.onerror=function(m,s,l,c){show('Error: '+m+'\n'+(s||'')+':'+l+':'+c);return false};
+  setTimeout(function(){if(document.getElementById('boot'))show('האפליקציה לא עלתה. שלחי לי צילום מסך של ההודעה.\nReact: '+(typeof React)+'\nReactDOM: '+(typeof ReactDOM)+'\nBabel: '+(typeof Babel)+'\nTailwind: '+(typeof tailwind))},12000);
+})();
+</script>
+<script type="text/babel" data-presets="react">
 const {useState,useEffect,useRef}=React;
 const KEY='wt-pink-v1';
 const uid=()=>Math.random().toString(36).slice(2,9);
@@ -320,6 +327,7 @@ function Week({S,go}){
       {st==='prog'&&<div className="mt-3 pl-8"><div className="h-[6px] rounded-full bg-[#4A2037] overflow-hidden"><i className="block h-full acc" style={{width:Math.round(k/t*100)+'%'}}/></div><div className="text-xs text-[#E3A9C4] mt-1">{k} מתוך {t} סטים</div></div>}
       <span className="absolute left-4 bottom-4 text-2xl text-white/80 leading-none">‹</span>
     </button>)}
+    <div className="text-center text-[11px] text-[#9B6B85] mt-4">גרסה 17.12.3</div>
   </div>;
 }
 
@@ -357,7 +365,7 @@ function Summary({S,up,toast}){
 }
 
 function App(){
-  const [S,setS]=useState(()=>{try{const x=JSON.parse(localStorage.getItem(KEY));if(x&&x.days)return migrate(x)}catch(e){}return migrate(seed())});
+  const [S,setS]=useState(()=>{let raw=null;try{raw=localStorage.getItem(KEY);const x=JSON.parse(raw);if(x&&x.days)return migrate(x)}catch(e){try{if(raw)localStorage.setItem(KEY+'-backup',raw)}catch(_){}}return migrate(seed())});
   const [tab,setTab]=useState('wk');const [ex,setEx]=useState(null);const [msg,setMsg]=useState('');
   useEffect(()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}},[S]);
   const up=(fn,did)=>setS(p=>{const n=structuredClone(p);fn(n);if(did)logEx(n,did);return n});
@@ -376,7 +384,20 @@ function App(){
     {msg&&<div className="fixed bottom-5 left-1/2 -translate-x-1/2 acc text-white px-5 py-3 rounded-full font-extrabold shadow-xl z-20">{msg}</div>}
   </div>;
 }
-ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+class Boundary extends React.Component{
+  constructor(p){super(p);this.state={err:null,arm:false}}
+  static getDerivedStateFromError(e){return{err:e}}
+  render(){const e=this.state.err;if(!e)return this.props.children;
+    return <div className="max-w-[680px] mx-auto p-5">
+      <h1 className="acct text-2xl font-extrabold mb-2">אופס, משהו השתבש</h1>
+      <p className="text-sm text-[#E3A9C4] mb-3">הנתונים שלך עדיין שמורים. נסי לטעון מחדש, ואם זה חוזר שלחי לי צילום מסך של ההודעה:</p>
+      <pre dir="ltr" className="text-xs whitespace-pre-wrap bg-[#3A1A2C] rounded-xl p-3 mb-3 text-left">{String((e&&e.stack)||e).slice(0,700)}</pre>
+      <Btn pri onClick={()=>location.reload()}>טעינה מחדש</Btn>
+      <div className="mt-3">{this.state.arm
+        ?<Btn className="w-full" onClick={()=>{try{localStorage.removeItem(KEY)}catch(x){}location.reload()}}>לחצי שוב לאישור: ימחק משקלים והיסטוריה (הסרטונים נשמרים)</Btn>
+        :<Btn className="w-full" onClick={()=>this.setState({arm:true})}>איפוס נתוני האימונים</Btn>}</div></div>}
+}
+ReactDOM.createRoot(document.getElementById('root')).render(<Boundary><App/></Boundary>);
 </script>
 </body>
 </html>
