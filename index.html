@@ -7,7 +7,7 @@
 <link rel="icon" type="image/png" sizes="64x64" href="favicon-64.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#1C0B14">
+<meta name="theme-color" content="#000000">
 <meta name="color-scheme" content="dark">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -19,7 +19,8 @@
 <script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js" onerror='document.write("<script src=https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js><\/script>")'></script>
 <script src="https://unpkg.com/@babel/standalone@7.26.4/babel.min.js" onerror='document.write("<script src=https://cdn.jsdelivr.net/npm/@babel/standalone@7.26.4/babel.min.js><\/script>")'></script>
 <style>
-body{font-family:"Heebo","Assistant",system-ui,-apple-system,"Segoe UI",Arial,sans-serif;color:#FDF2F8;color-scheme:dark;background:linear-gradient(160deg,#1C0B14 0%,#2A0F1E 50%,#220C19 100%) fixed;min-height:100vh;-webkit-tap-highlight-color:transparent}
+html{background:#000}
+body{font-family:"Heebo","Assistant",system-ui,-apple-system,"Segoe UI",Arial,sans-serif;color:#FDF2F8;color-scheme:dark;background:#000;min-height:100vh;-webkit-tap-highlight-color:transparent}
 .acc{background:linear-gradient(135deg,#EC4899 0%,#F43F5E 50%,#FB7185 100%)}
 .acct{background:linear-gradient(135deg,#EC4899 0%,#F43F5E 50%,#FB7185 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
 .strip{background:linear-gradient(to left,#22c55e,#eab308,#f97316,#ef4444)}
@@ -472,21 +473,27 @@ function DayList({d,days,up,open,finish,finishExercise,toast}){
   </div>;
 }
 
-function Week({S,go}){
+function Week({S,go,finish}){
   const sd=new Date();sd.setDate(sd.getDate()-sd.getDay());const ed=new Date(sd);ed.setDate(ed.getDate()+6);
   const sts=S.days.map(d=>({d,...dstat(d)}));const done=sts.filter(x=>x.st==='done').length;
   return <div>
     <h1 className="acct text-[26px] font-extrabold leading-tight">השבוע שלי</h1>
     <div className="text-sm text-[#E3A9C4]">{fmtD(dk(sd))} – {fmtD(dk(ed))}</div>
     <div className="text-sm text-[#E3A9C4] mb-3">{done} מתוך {sts.length} אימונים הושלמו</div>
-    {sts.map(({d,t,k,st})=><button key={d.id} data-state={st} onClick={()=>go(d.id)} className={`workout-row relative block w-full text-right rounded-[20px] p-4 mb-3 bg-[#2A1220]/90 shadow-md shadow-pink-500/10 ${st==='prog'?'border-2 border-pink-500':'border border-[#5B2A45]'}`}>
-      <div className="flex items-center min-h-[30px]"><CompletionStatus status={{t,k,st}}/></div>
-      <div className="mt-6 pl-8"><div className="text-[26px] font-extrabold leading-tight">{d.title}</div>
-        <div className="text-[#E3A9C4] text-sm mt-1">יום {d.name} • {d.sub} • {d.exs.length} תרגילים • {t} סטים</div></div>
-      {st==='prog'&&<div className="mt-3 pl-8"><div className="h-[6px] rounded-full bg-[#4A2037] overflow-hidden"><i className="block h-full acc" style={{width:Math.round(k/t*100)+'%'}}/></div><div className="text-xs text-[#E3A9C4] mt-1">{k} מתוך {t} סטים</div></div>}
-      <span className="absolute left-4 bottom-4 text-2xl text-white/80 leading-none">‹</span>
-    </button>)}
-    <div className="text-center text-[11px] text-[#9B6B85] mt-4">גרסה 17.12.5</div>
+    {sts.map(({d,t,k,st})=><div key={d.id} data-state={st} className={`workout-row rounded-[20px] mb-3 bg-[#2A1220]/90 shadow-md shadow-pink-500/10 ${st==='prog'?'border-2 border-pink-500':'border border-[#5B2A45]'}`}>
+      <button type="button" onClick={()=>go(d.id)} className="relative block w-full text-right rounded-[20px] p-4">
+        <div className="flex items-center min-h-[30px]"><CompletionStatus status={{t,k,st}}/></div>
+        <div className="mt-6 pl-8"><div className="text-[26px] font-extrabold leading-tight">{d.title}</div>
+          <div className="text-[#E3A9C4] text-sm mt-1">יום {d.name} • {d.sub} • {d.exs.length} תרגילים • {t} סטים</div></div>
+        {st==='prog'&&<div className="mt-3 pl-8"><div className="h-[6px] rounded-full bg-[#4A2037] overflow-hidden"><i className="block h-full acc" style={{width:Math.round(k/t*100)+'%'}}/></div><div className="text-xs text-[#E3A9C4] mt-1">{k} מתוך {t} סטים</div></div>}
+        <span className="absolute left-4 bottom-4 text-2xl text-white/80 leading-none">‹</span>
+      </button>
+      {t>0&&st!=='done'&&<div className="px-4 pb-4">
+        <Btn type="button" className="w-full" aria-label={`סימון האימון של יום ${d.name} כהושלם`}
+          onClick={()=>finish(d.id)}>✓ סיימתי את האימון</Btn>
+      </div>}
+    </div>)}
+    <div className="text-center text-[11px] text-[#9B6B85] mt-4">גרסה 17.12.6</div>
   </div>;
 }
 
@@ -558,7 +565,7 @@ function App(){
     <div className="sticky top-0 z-10 flex gap-1 p-1.5 mb-3.5 bg-[#2A1220]/75 backdrop-blur-md border border-[#5B2A45] rounded-[18px] shadow-lg shadow-pink-500/10">
       {tabs.map(([id,a,b])=><button key={id} onClick={()=>{setTab(id);setEx(null)}} className={`flex-1 rounded-xl py-2.5 px-1 min-h-[46px] font-bold text-[13px] leading-tight ${tab===id?'acc text-white shadow-md shadow-rose-400/40':'text-[#E3A9C4]'}`}>{a}<small className="block font-medium text-[11px] opacity-85">{b}</small></button>)}
     </div>
-    {tab==='sum'?<Summary S={S} up={up} toast={toast}/>:tab==='wk'?<Week S={S} go={id=>{setTab(id);setEx(null)}}/>:ex&&dd&&idx>=0?<Detail d={dd} i={idx} up={up} go={setEx} back={()=>setEx(null)} finish={()=>finish(dd.id)} finishExercise={id=>finishExercise(dd.id,id)} toast={toast}/>:<DayList key={d.id} d={d} days={S.days} up={up} open={setEx} finish={()=>finish(d.id)} finishExercise={id=>finishExercise(d.id,id)} toast={toast}/>}
+    {tab==='sum'?<Summary S={S} up={up} toast={toast}/>:tab==='wk'?<Week S={S} go={id=>{setTab(id);setEx(null)}} finish={finish}/>:ex&&dd&&idx>=0?<Detail d={dd} i={idx} up={up} go={setEx} back={()=>setEx(null)} finish={()=>finish(dd.id)} finishExercise={id=>finishExercise(dd.id,id)} toast={toast}/>:<DayList key={d.id} d={d} days={S.days} up={up} open={setEx} finish={()=>finish(d.id)} finishExercise={id=>finishExercise(d.id,id)} toast={toast}/>}
     {msg&&<div className="fixed bottom-5 left-1/2 -translate-x-1/2 acc text-white px-5 py-3 rounded-full font-extrabold shadow-xl z-20">{msg}</div>}
   </div>;
 }
