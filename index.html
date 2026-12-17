@@ -150,6 +150,13 @@ const Btn=({pri,className='',...p})=><button {...p} className={`min-h-[50px] rou
 const Card=({children,className=''})=><div className={`bg-[#2A1220]/90 border border-[#5B2A45] rounded-[20px] p-3.5 mb-3 shadow-md shadow-pink-500/10 ${className}`}>{children}</div>;
 const Tag=({g,children})=><span className="inline-block text-xs font-bold rounded-full px-2.5 py-0.5 bg-[#4A2037] text-pink-300">{children||(g==='L'?'פלג גוף תחתון':'פלג גוף עליון')}</span>;
 
+// ---- progress helpers ----
+const mkst=(t,k)=>({t,k,st:k===0?'none':k===t?'done':'prog'});
+const estat=e=>mkst(e.sets.length,e.sets.filter(s=>s.done).length);
+const dstat=d=>mkst(d.exs.reduce((n,e)=>n+e.sets.length,0),d.exs.reduce((n,e)=>n+e.sets.filter(s=>s.done).length,0));
+const Check=({s=36})=><span className="rounded-full acc grid place-items-center text-white font-extrabold shrink-0" style={{width:s,height:s,fontSize:s*0.5}}>✓</span>;
+const Ring=({p,s=34})=>{const r=s/2-3.5,c=2*Math.PI*r;return <svg className="shrink-0" width={s} height={s} viewBox={`0 0 ${s} ${s}`} style={{transform:'rotate(-90deg)'}}><circle cx={s/2} cy={s/2} r={r} fill="none" stroke="#5B2A45" strokeWidth="4"/><circle cx={s/2} cy={s/2} r={r} fill="none" stroke="#EC4899" strokeWidth="4" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c*(1-p)}/></svg>};
+
 function Video({id,toast}){
   const [has,setHas]=useState(false);const [img,setImg]=useState(null);const [vurl,setVurl]=useState(null);const [full,setFull]=useState(false);const [busy,setBusy]=useState(false);
   const us=useRef([]);const own=b=>{const u=URL.createObjectURL(b);us.current.push(u);return u};
@@ -269,89 +276,4 @@ function Thumb({id}){
     (async()=>{let p=await vget(id+':p');
       if(!p){const b=await vget(id);if(!b||!alive)return;p=await mkPosterQ(b);if(p)vput(id+':p',p);else{if(alive)setM({vid:mu(b)});return}}
       if(alive)setM({img:mu(p)})})();
-    return()=>{alive=false;us.forEach(u=>URL.revokeObjectURL(u))}},[id]);
-  return <span className="shrink-0 w-[108px] relative bg-gradient-to-br from-[#3A1A2C] to-[#4A2037] grid place-items-center">
-    {m&&m.img?<img src={m.img} alt="" className="absolute inset-0 w-full h-full object-cover"/>:m&&m.vid?<video src={m.vid+'#t=0.1'} muted playsInline preload="metadata" className="absolute inset-0 w-full h-full object-cover pointer-events-none"/>:<span className="text-3xl opacity-70">🎥</span>}</span>;
-}
-
-function DayList({d,up,open,toast}){
-  const [adding,setAdding]=useState(false);const [name,setName]=useState('');
-  const add=g=>{if(!name.trim()){toast('כתבי שם לתרגיל');return}const x=mk(name.trim(),g,'',[12,12,12]);x.mode='kg';up(s=>{s.days.find(y=>y.id===d.id).exs.push(x)});setName('');setAdding(false);open(x.id)};
-  return <div>
-    <h1 className="acct text-[26px] font-extrabold leading-tight">יום {d.name} — {d.title}</h1>
-    <div className="text-sm text-[#E3A9C4] mb-2.5">{d.sub} • {d.exs.length} תרגילים • {d.exs.reduce((t,e)=>t+e.sets.length,0)} סטים</div>
-    {d.home&&<div className="inline-block bg-[#331628] border border-[#5B2A45] text-pink-300 rounded-full px-3 py-1.5 text-[13px] font-bold mb-2.5">🏠 אימון ביתי (משקולות יד, גומייה ומשקל גוף)</div>}
-    {d.exs.map((e,i)=>{const dn=e.sets.filter(s=>s.done).length,p=Math.round(dn/e.sets.length*100),all=dn===e.sets.length&&dn>0;return(
-      <button key={e.id} onClick={()=>open(e.id)} className="flex items-stretch w-full text-right min-h-[192px] bg-[#2A1220]/90 border border-[#5B2A45] rounded-[20px] overflow-hidden mb-3 shadow-md shadow-pink-500/10">
-        <Thumb id={e.id}/>
-        <span className="flex-1 min-w-0 p-3 flex flex-col justify-between gap-2">
-          <span className="font-bold text-base leading-snug">{e.name}</span>
-          <span><span className="block text-sm text-[#E3A9C4] mb-1">{e.sets.length} סטים • {dn}/{e.sets.length} בוצעו</span><Tag g={e.g}/>
-            <span className="block h-[6px] rounded-full bg-[#4A2037] overflow-hidden mt-2"><i className="block h-full acc" style={{width:p+'%'}}/></span></span>
-        </span>
-        <span className="shrink-0 flex flex-col justify-between items-center py-3 px-3">
-          <span className={`w-9 h-9 rounded-full grid place-items-center font-extrabold ${all?'acc text-white':'border-2 border-pink-500 text-pink-300'}`}>{all?'✓':i+1}</span>
-          <span className="text-2xl text-white/80 leading-none">‹</span></span>
-      </button>)})}
-    {adding?<Card><input className="tin w-full border-[1.5px] border-[#5B2A45] rounded-2xl p-3 text-base mb-2" placeholder="שם התרגיל החדש" value={name} onChange={e=>setName(e.target.value)}/>
-      <div className="flex gap-2"><Btn className="flex-1" onClick={()=>add('L')}>+ פלג גוף תחתון</Btn><Btn className="flex-1" onClick={()=>add('U')}>+ פלג גוף עליון</Btn></div></Card>
-    :<Btn className="w-full" onClick={()=>setAdding(true)}>+ הוסף תרגיל חדש</Btn>}
-  </div>;
-}
-
-function Summary({S,up,toast}){
-  const [wsel,setWsel]=useState(0);
-  const sd=new Date();sd.setDate(sd.getDate()-sd.getDay()-7*wsel);const start=dk(sd);
-  const ed=new Date(sd);ed.setDate(ed.getDate()+6);const end=dk(ed);
-  const st=weekStats(S,start);
-  const recs=[];S.days.forEach(d=>d.exs.forEach(e=>{const g=suggest(e);if(g)recs.push({d,e,g})}));
-  const apply=(d,e,g)=>up(s=>{const ee=s.days.find(x=>x.id===d.id).exs.find(x=>x.id===e.id);
-    if(g.type!=='hold'){if((ee.mode||'kg')==='band')ee.sets.forEach(t=>{t.w=g.to});else{const dl=+g.to-(+g.from||0);ee.sets.forEach(t=>{t.w=isN(t.w)?String(r2(+t.w+dl)):g.to})}
-      s.approved=[{k:dk(new Date()),n:ee.name,from:fmtW(g.from),to:fmtW(g.to)},...(s.approved||[])].slice(0,40)}
-    ee.ack=g.k});
-  const dismiss=(d,e,g)=>up(s=>{s.days.find(x=>x.id===d.id).exs.find(x=>x.id===e.id).ack=g.k});
-  const copy=()=>{const t=['סיכום שבועי '+fmtD(start)+' – '+fmtD(end),'אימונים: '+st.sessions+'/3 • סטים: '+st.sets,...st.imp.map(x=>'• '+x.n+': '+x.t),'המלצות:',...(recs.length?recs.map(r=>'• '+r.e.name+': '+r.g.why):['אין המלצות חדשות'])].join('\n');
-    try{navigator.clipboard.writeText(t).then(()=>toast('הסיכום הועתק ✓')).catch(()=>toast('לא הצלחתי להעתיק'))}catch(e){toast('לא הצלחתי להעתיק')}};
-  const Stat=({v,l})=><div className="rounded-2xl bg-[#331628] border border-[#5B2A45] p-3 text-center"><div className="acct text-2xl font-extrabold">{v}</div><div className="text-xs text-[#E3A9C4]">{l}</div></div>;
-  return <div>
-    <h1 className="acct text-[26px] font-extrabold leading-tight">סיכום שבועי</h1>
-    <div className="text-sm text-[#E3A9C4] mb-2.5">{fmtD(start)} – {fmtD(end)}</div>
-    <div className="flex gap-2 mb-3">{['השבוע','שבוע שעבר'].map((t,i)=><button key={i} onClick={()=>setWsel(i)} className={`flex-1 py-2.5 rounded-full font-bold border ${wsel===i?'acc text-white border-transparent':'bg-[#331628] text-pink-300 border-[#5B2A45]'}`}>{t}</button>)}</div>
-    <div className="grid grid-cols-3 gap-2 mb-3"><Stat v={st.sessions+'/3'} l="אימונים"/><Stat v={st.sets} l="סטים שבוצעו"/><Stat v={st.imp.length} l="שיפורים"/></div>
-    {st.sessions===0&&<Card><div className="text-sm text-[#E3A9C4]">עדיין אין נתונים לשבוע הזה. ברגע שתזיני חזרות ו-RIR באימון, הסיכום יתמלא אוטומטית.</div></Card>}
-    {st.imp.length>0&&<Card><p className="font-extrabold mb-1">📈 שיפורים לעומת הפעם הקודמת</p>{st.imp.map(x=><div key={x.n} className="text-sm leading-7 text-[#E3A9C4]"><b className="text-[#FDF2F8]">{x.n}</b><br/>{x.t}</div>)}</Card>}
-    <h2 className="font-extrabold text-lg mt-4 mb-2">המלצות לשבוע הבא</h2>
-    {recs.length?recs.map(({d,e,g})=><Card key={e.id}>
-      <div className="font-bold">{e.name}</div><div className="text-xs text-[#E3A9C4]">יום {d.name}</div>
-      <div className="text-sm leading-relaxed my-2">{g.why}</div>
-      {g.type!=='hold'&&<div className="font-extrabold mb-2">מ-{fmtW(g.from)} ל-{fmtW(g.to)}</div>}
-      <div className="flex gap-2"><Btn pri className="flex-1" onClick={()=>{apply(d,e,g);toast(g.type==='hold'?'נרשם ✓':'השינוי אושר ועודכן באימון הבא ✓')}}>{g.type==='hold'?'הבנתי':'✓ אני מאשרת את השינוי'}</Btn><Btn className="flex-1" onClick={()=>dismiss(d,e,g)}>לא עכשיו</Btn></div>
-    </Card>):<Card><div className="text-sm text-[#E3A9C4]">אין המלצות חדשות כרגע. המלצות מופיעות אחרי שמזינים חזרות ו-RIR בכמה סטים באימון.</div></Card>}
-    {(S.approved||[]).length>0&&<Card><p className="font-extrabold mb-1">✓ שינויים שאישרת</p>{S.approved.slice(0,8).map((a,i)=><div key={i} className="text-sm leading-7 text-[#E3A9C4]">{fmtD(a.k)} • <b className="text-[#FDF2F8]">{a.n}</b>: מ-{a.from} ל-{a.to}</div>)}</Card>}
-    <Btn className="w-full mt-1" onClick={copy}>העתק סיכום לניתוח</Btn>
-  </div>;
-}
-
-function App(){
-  const [S,setS]=useState(()=>{try{const x=JSON.parse(localStorage.getItem(KEY));if(x&&x.days)return migrate(x)}catch(e){}return migrate(seed())});
-  const [tab,setTab]=useState('d1');const [ex,setEx]=useState(null);const [msg,setMsg]=useState('');
-  useEffect(()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}},[S]);
-  const up=(fn,did)=>setS(p=>{const n=structuredClone(p);fn(n);if(did)logEx(n,did);return n});
-  useEffect(()=>{const f=()=>{if(!document.hidden)setS(p=>p.week===wk()?p:migrate(structuredClone(p)))};document.addEventListener('visibilitychange',f);return()=>document.removeEventListener('visibilitychange',f)},[]);
-  const toast=m=>{setMsg(m);setTimeout(()=>setMsg(''),2200)};
-  const d=S.days.find(x=>x.id===tab);
-  const dd=ex&&S.days.find(x=>x.exs.some(e=>e.id===ex)),idx=dd?dd.exs.findIndex(e=>e.id===ex):-1;
-  const rc=S.days.reduce((n,dy)=>n+dy.exs.filter(e=>suggest(e)).length,0);
-  const tabs=[...S.days.map(x=>[x.id,x.name,x.title]),['sum','סיכום',rc?rc+' המלצות':'שבועי']];
-  return <div className="max-w-[680px] mx-auto px-3.5 pt-3 pb-[calc(30px+env(safe-area-inset-bottom,0px))]">
-    <div className="sticky top-0 z-10 flex gap-1.5 p-2 mb-3.5 bg-[#2A1220]/75 backdrop-blur-md border border-[#5B2A45] rounded-[18px] shadow-lg shadow-pink-500/10">
-      {tabs.map(([id,a,b])=><button key={id} onClick={()=>{setTab(id);setEx(null)}} className={`flex-1 rounded-xl py-2.5 px-1 min-h-[46px] font-bold text-sm leading-tight ${tab===id?'acc text-white shadow-md shadow-rose-400/40':'text-[#E3A9C4]'}`}>{a}<small className="block font-medium text-[11px] opacity-85">{b}</small></button>)}
-    </div>
-    {tab==='sum'?<Summary S={S} up={up} toast={toast}/>:ex&&dd&&idx>=0?<Detail d={dd} i={idx} up={up} go={setEx} back={()=>setEx(null)} toast={toast}/>:<DayList d={d} up={up} open={setEx} toast={toast}/>}
-    {msg&&<div className="fixed bottom-5 left-1/2 -translate-x-1/2 acc text-white px-5 py-3 rounded-full font-extrabold shadow-xl z-20">{msg}</div>}
-  </div>;
-}
-ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
-</script>
-</body>
-</html>
+    return()=>{alive=false;us
