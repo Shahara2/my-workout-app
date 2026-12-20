@@ -45,7 +45,8 @@ button.completion-status:hover{filter:brightness(1.1)}
 button.completion-status:focus-visible{outline:2px solid #f9a8d4;outline-offset:2px}
 .completion-control:focus-visible{outline:2px solid #f9a8d4;outline-offset:1px}
 .completion-empty{width:30px;height:30px;border-radius:50%;border:2px solid #cf83ae;box-sizing:border-box}
-.completion-empty:hover{background:#4a2037;color:#fff}
+.exercise-row{scroll-margin-top:84px}
+.exercise-progress{pointer-events:none}
 .exercise-row[data-state="done"],.workout-row[data-state="done"]{border-color:#ec4899}
 </style>
 </head>
@@ -87,13 +88,14 @@ mk('פשיטת ירך בהגבהה כנגד כבל תחתון (קיק באק)',L
 mk('חתירה בישיבה באחיזה צרה כנגד כבל תחתון משולש',U,'20',['10–12','10–12','10–12']),
 mk('הרחקת ירך בעמידה כנגד כבל תחתון (הרחקות ירך בהצלבה)',L,'4.5',T3),
 mk('משיכה למצח כנגד חבל בפולי עליון (פייספול)',U,'18',T3),
-mk('הרחקות ירך במכונה',L,'45',T3),
+mk('לחיצת רגליים בישיבה במכונה',L,'45',T3),
 mk('היפ טראסט רגל אחת (הרמת אגן ברגל אחת)',L,'משקל גוף',T3),
 mk('הרחקות כתף לצדדים בעמידה כנגד משקולות יד',U,'2',T3)]}],history:[],week:wk()});
 const wk=()=>{const d=new Date();d.setDate(d.getDate()-d.getDay());return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
 const SEED=seed();
 const origCount=(did,name)=>{const d=SEED.days.find(x=>x.id===did),e=d&&d.exs.find(x=>x.name===name);return e?e.sets.length:1};
 const CAB='הרחקת ירך בעמידה כנגד כבל תחתון (הרחקות ירך בהצלבה)',MAC='הרחקות ירך במכונה';
+const LEG_PRESS='לחיצת רגליים בישיבה במכונה';
 function migrate(x){
   const d=x.days.find(y=>y.id==='d3');
   if((x.v||0)<4&&d){const a=d.exs.findIndex(e=>e.name===MAC),b=d.exs.findIndex(e=>e.name===CAB);if(a>=0&&b>=0&&a<b){const t=d.exs[a];d.exs[a]=d.exs[b];d.exs[b]=t}}
@@ -110,13 +112,24 @@ function migrate(x){
   if(x.v<4){
     x.days.forEach(d=>d.exs.forEach((e,i)=>{
       e.planOrder=i;
-      e.baseSets=origCount(d.id,e.name);
+      e.baseSets=origCount(d.id,e.name===MAC?LEG_PRESS:e.name);
       (e.log||[]).forEach(entry=>{entry.did=entry.did||d.id});
     }));
     x.v=4;
   }
+  if(x.v<5){
+    x.days.forEach(d=>d.exs.forEach(e=>{if((e.returnDay||d.id)==='d3'&&e.name===MAC)e.name=LEG_PRESS}));
+    x.v=5;
+  }
+  x.weekArchive=x.weekArchive||{};
   const w=wk();
   if(x.week&&x.week!==w){
+    const [year,month,date]=x.week.split('-').map(Number);
+    if(year&&month&&date){
+      const weekStart=dk(new Date(year,month-1,date,12));
+      x.weekArchive[weekStart]=x.days.map(d=>({id:d.id,name:d.name,title:d.title,sub:d.sub,
+        count:d.exs.length,status:dstat(d)}));
+    }
     const restored=new Map(x.days.map(d=>[d.id,[]]));
     x.days.forEach(d=>d.exs.forEach(e=>{
       const home=restored.get(e.returnDay)||restored.get(d.id);
@@ -159,6 +172,22 @@ function reorderExercise(day,exerciseId,targetId){
 }
 
 const dk=t=>t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0');
+const addDays=(date,n)=>{const d=new Date(date);d.setDate(d.getDate()+n);return d};
+const weekStart=date=>addDays(date,-date.getDay());
+const weeksInMonth=month=>{
+  const weeks=[];
+  for(let start=weekStart(month);start<new Date(month.getFullYear(),month.getMonth()+1,1);start=addDays(start,7)){
+    weeks.push(start);
+  }
+  return weeks;
+};
+const monthLabel=date=>date.toLocaleDateString('he-IL',{month:'long',year:'numeric'});
+function pregnancyAge(lmp,today){
+  if(!lmp||lmp>today)return null;
+  const elapsed=(Date.parse(today)-Date.parse(lmp))/86400000;
+  return Number.isFinite(elapsed)?{weeks:Math.floor(elapsed/7),days:elapsed%7}:null;
+}
+
 const logEx=(n,[did,i])=>{const e=n.days.find(x=>x.id===did).exs[i],k=dk(new Date());e.log=e.log||[];
   const en={k,did,sets:e.sets.map(({w,r,rir,done})=>({w,r,rir,done}))},j=e.log.findIndex(l=>l.k===k);
   if(j>=0)e.log[j]=en;else e.log.unshift(en);e.log=e.log.slice(0,90)};
@@ -241,19 +270,11 @@ function CompletionStatus({status,doneLabel='הושלם',onUndo,undoLabel='בי�
   </span>;
 }
 
-function completeExercises(S,dayId,exerciseId){
-  const day=S.days.find(d=>d.id===dayId);
-  if(!day)return;
-  day.exs.forEach((e,i)=>{
-    if((exerciseId&&e.id!==exerciseId)||estat(e).st==='done')return;
-    e.sets.forEach(set=>{
-      if(!set.done){
-        set.done=true;
-        set.completedBy=exerciseId||dayId;
-      }
-    });
-    logEx(S,[dayId,i]);
-  });
+function nextExercise(day,index){
+  const current=day.exs[index];
+  const upcoming=[...day.exs.slice(index+1),...day.exs.slice(0,index)]
+    .filter(e=>estat(e).st!=='done');
+  return upcoming.find(e=>e.g!==current.g)||upcoming[0];
 }
 
 function reopenExercises(S,dayId,exerciseId){
@@ -302,7 +323,7 @@ function Video({id,toast}){
 
 const RIR=[['5','קל'],['4','בינוני'],['3','בינוני-קשה'],['2','קשה'],['1','קשה מאוד'],['0','כשל']];
 
-function Detail({d,i,up,go,back,finish,finishExercise,toast}){
+function Detail({d,i,up,go,back,undoExercise,toast}){
   const e=d.exs[i];const [act,setAct]=useState(0);const [info,setInfo]=useState(false);const [hist,setHist]=useState(false);const [sw,setSw]=useState({j:-1,x:0,drag:false});const sr=useRef(null);
   useEffect(()=>{setAct(0);setHist(false);setSw({j:-1,x:0,drag:false});scrollTo(0,0)},[e.id]);
   const set=(k,v)=>up(s=>{s.days.find(x=>x.id===d.id).exs[i].sets[act][k]=v},[d.id,i]);
@@ -317,10 +338,11 @@ function Detail({d,i,up,go,back,finish,finishExercise,toast}){
     if(k==='done')delete set.completedBy;
   },[d.id,i]);
   const setMode=m=>up(s=>{const ee=s.days.find(x=>x.id===d.id).exs[i];ee.mode=m;ee.sets.forEach(t=>{if(m==='band'?!BANDS.includes(t.w):(m==='bw'||m==='kg')&&!isN(t.w))t.w=''})},[d.id,i]);
-  const cur=e.sets[act]||e.sets[0];const nx=d.exs[i+1];
+  const cur=e.sets[act]||e.sets[0];const nx=nextExercise(d,i);
+  const returnToList=()=>back(nx?.id||(estat(e).st!=='done'?e.id:null));
   const rows=(e.log||[]).map(l=>({k:l.k,sets:l.sets.map((t,j)=>({t,j})).filter(({t,j})=>t.r!==''||t.rir!=null||t.done||(t.w!==''&&String(t.w)!==String(e.sets[j]&&e.sets[j].tw)))})).filter(x=>x.sets.length);
   return <div>
-    <button onClick={back} className="text-pink-300 font-bold py-2">› חזרה ליום {d.name}</button>
+    <button onClick={returnToList} className="text-pink-300 font-bold py-2">› חזרה ליום {d.name}</button>
     <div className="text-sm text-[#E3A9C4]">תרגיל {i+1}/{d.exs.length}</div>
     <h1 className="acct text-[26px] font-extrabold leading-tight my-1">{e.name}</h1>
     <div className="flex flex-wrap items-center gap-1.5"><Tag g={e.g}/>{e.info&&<Tag>{e.info}</Tag>}</div>
@@ -339,7 +361,8 @@ function Detail({d,i,up,go,back,finish,finishExercise,toast}){
         <div onClick={()=>{setAct(j);if(sw.j===j&&sw.x>0)setSw({j:-1,x:0,drag:false})}} style={{transform:`translateX(${sw.j===j?sw.x:0}px)`,transition:sw.drag?'none':'transform .2s',touchAction:'pan-y'}} className={`bg-[#331628] rounded-[20px] p-3 ${a?'border-[2.5px] border-pink-500 shadow-lg shadow-pink-500/20':'border-[1.5px] border-[#5B2A45]'}`}>
         {a&&<div className="mb-2"><Tag>סוג הסט: סט רגיל</Tag></div>}
         <div className="flex items-center gap-1.5">
-          <button onClick={ev=>{ev.stopPropagation();setAt(j,'done',!s.done);if(!s.done&&e.sets[j+1])setAct(j+1)}} className={`shrink-0 w-[46px] h-[46px] rounded-full border-[2.5px] font-extrabold text-lg ${s.done?'acc border-transparent text-white':'border-pink-500 text-pink-300 bg-[#331628]'}`}>{s.done?'✓':j+1}</button>
+          <button type="button" aria-label={`סט ${j+1}`} aria-pressed={Boolean(s.done)}
+            onClick={ev=>{ev.stopPropagation();setAt(j,'done',!s.done);if(!s.done&&e.sets[j+1])setAct(j+1)}} className={`shrink-0 w-[46px] h-[46px] rounded-full border-[2.5px] font-extrabold text-lg ${s.done?'acc border-transparent text-white':'border-pink-500 text-pink-300 bg-[#331628]'}`}>{s.done?'✓':j+1}</button>
           <div className="flex-1 text-center min-w-0">
             {e.mode==='band'
               ?<select className="num-in" value={BANDS.includes(s.w)?s.w:''} onFocus={()=>setAct(j)} onChange={ev=>setAt(j,'w',ev.target.value)} aria-label="גומיה"><option value="">בחרי</option>{BANDS.map(b=><option key={b} value={b}>{b}</option>)}</select>
@@ -360,10 +383,8 @@ function Detail({d,i,up,go,back,finish,finishExercise,toast}){
       </div></div>)})}
     <div className="flex flex-wrap items-center gap-2 mb-2">
       <Btn onClick={()=>up(s=>{const l=e.sets[e.sets.length-1];s.days.find(x=>x.id===d.id).exs[i].sets.push({tw:l.tw,tr:l.tr,w:l.w,r:'',rir:null,done:false})},[d.id,i])}>+ סט</Btn>
-      {estat(e).st==='done'
-        ?<CompletionStatus status={estat(e)} doneLabel="התרגיל הושלם"
-          undoLabel={`ביטול סימון השלמה לתרגיל ${e.name}`} onUndo={()=>finishExercise(e.id,true)}/>
-        :<Btn className="flex-1" onClick={()=>finishExercise(e.id)}>✓ סיימתי את התרגיל</Btn>}
+      <CompletionStatus status={estat(e)} doneLabel="התרגיל הושלם"
+        undoLabel={`ביטול סימון השלמה לתרגיל ${e.name}`} onUndo={()=>undoExercise(e.id)}/>
     </div>
     {e.sets.length>e.baseSets&&<div className="text-xs text-[#E3A9C4] mb-3 text-center">להסרת סט שהוספת: החליקי אותו ימינה</div>}
     <Card>
@@ -377,8 +398,15 @@ function Detail({d,i,up,go,back,finish,finishExercise,toast}){
       <div className="strip h-2 rounded-full mt-2.5"/>
     </Card>
     <Card>
-      <p className="font-extrabold text-base mb-2">דגשי טכניקה והערות מהמאמנת</p>
-      <textarea value={e.notes} onChange={ev=>up(s=>{s.days.find(x=>x.id===d.id).exs[i].notes=ev.target.value})} placeholder="אפשר להוסיף, לערוך או למחוק הערות בכל רגע..." className="w-full min-h-[130px] border-[1.5px] border-[#5B2A45] rounded-2xl p-3 text-base leading-relaxed bg-[#331628] focus:outline focus:outline-2 focus:outline-pink-500"/>
+      <label htmlFor="exercise-guidance" className="block font-extrabold text-base mb-2">הנחיות לתרגיל</label>
+      <textarea id="exercise-guidance" value={e.guidance||''}
+        onChange={ev=>{const value=ev.target.value;up(s=>{s.days.find(x=>x.id===d.id).exs[i].guidance=value})}}
+        placeholder="כיווני מכונה, דגשי טכניקה או תזכורות לביצוע"
+        className="w-full min-h-[88px] border-[1.5px] border-[#5B2A45] rounded-2xl p-3 text-base leading-relaxed bg-[#331628] focus:outline focus:outline-2 focus:outline-pink-500"/>
+    </Card>
+    <Card>
+      <label htmlFor="exercise-notes" className="block font-extrabold text-base mb-2">הערות מהמאמנת</label>
+      <textarea id="exercise-notes" value={e.notes} onChange={ev=>up(s=>{s.days.find(x=>x.id===d.id).exs[i].notes=ev.target.value})} placeholder="אפשר להוסיף, לערוך או למחוק הערות בכל רגע..." className="w-full min-h-[130px] border-[1.5px] border-[#5B2A45] rounded-2xl p-3 text-base leading-relaxed bg-[#331628] focus:outline focus:outline-2 focus:outline-pink-500"/>
     </Card>
     <div className="mb-3">
       <button onClick={()=>setHist(!hist)} className="text-sm font-bold text-pink-300 underline py-1">{hist?'הסתר היסטוריה ▴':'היסטוריה ▾'}</button>
@@ -394,9 +422,7 @@ function Detail({d,i,up,go,back,finish,finishExercise,toast}){
         <span className="shrink-0 flex items-end p-3"><span className="text-2xl text-white/80 leading-none">‹</span></span></button></div>}
     <div className="flex gap-2 my-2.5">
       {i>0&&<Btn className="flex-1" onClick={()=>go(d.exs[i-1].id)}>‹ הקודם</Btn>}
-      {!nx&&(dstat(d).st==='done'
-        ?<Btn className="flex-1" onClick={back}>חזרה לרשימת התרגילים</Btn>
-        :<Btn pri className="flex-1" onClick={()=>finish()}>✓ סיימתי את האימון</Btn>)}
+      <Btn className="flex-1" onClick={returnToList}>חזרה לכל התרגילים</Btn>
     </div>
   </div>;
 }
@@ -412,7 +438,7 @@ function Thumb({id}){
     {m&&m.img?<img src={m.img} alt="" className="absolute inset-0 w-full h-full object-cover"/>:m&&m.vid?<video src={m.vid+'#t=0.1'} muted playsInline preload="metadata" className="absolute inset-0 w-full h-full object-cover pointer-events-none"/>:<span className="text-3xl opacity-70">🎥</span>}</span>;
 }
 
-function ExerciseList({exercises,open,showMove,complete,reorder}){
+function ExerciseList({exercises,open,showMove,undoExercise,reorder,scrollTarget}){
   const root=useRef(null);
   const press=useRef(null);
   const suppressedClick=useRef(null);
@@ -542,6 +568,13 @@ function ExerciseList({exercises,open,showMove,complete,reorder}){
     };
   },[]);
 
+  useEffect(()=>{
+    if(!scrollTarget)return;
+    const row=Array.from(root.current.querySelectorAll('[data-exercise-id]'))
+      .find(el=>el.dataset.exerciseId===scrollTarget);
+    row?.scrollIntoView({block:'start'});
+  },[scrollTarget]);
+
   const from=preview?exercises.findIndex(e=>e.id===preview.id):-1;
   return <div ref={root}
     onPointerDown={ev=>{
@@ -567,12 +600,12 @@ function ExerciseList({exercises,open,showMove,complete,reorder}){
         suppressedClick.current=null;
       }
     }}>
-    {exercises.map((e,i)=><ExerciseRow key={e.id} e={e} open={open} showMove={showMove} complete={complete}
+    {exercises.map((e,i)=><ExerciseRow key={e.id} e={e} open={open} showMove={showMove} undoExercise={undoExercise}
       dragging={preview?.id===e.id} drop={preview?.over===e.id&&i!==from?(i<from?'before':'after'):undefined}/>)}
   </div>;
 }
 
-function ExerciseRow({e,open,showMove,complete,dragging,drop}){
+function ExerciseRow({e,open,showMove,undoExercise,dragging,drop}){
   const es=estat(e);
   return <div data-exercise-id={e.id} data-dragging={dragging||undefined} data-drop={drop} data-state={es.st}
     className={`exercise-row relative rounded-[20px] overflow-hidden mb-3 bg-[#2A1220]/90 shadow-md shadow-pink-500/10 ${es.st==='prog'?'border-2 border-pink-500':'border border-[#5B2A45]'}`}>
@@ -587,11 +620,12 @@ function ExerciseRow({e,open,showMove,complete,dragging,drop}){
         <span className="text-2xl text-white/80 leading-none">‹</span>
       </span>
     </button>
-    <button type="button" className="completion-control"
-      aria-label={es.st==='done'?`ביטול סימון השלמה לתרגיל ${e.name}`:`סימון תרגיל כהושלם: ${e.name}`}
-      aria-pressed={es.st==='done'} onClick={()=>complete(e.id,es.st==='done')}>
-      {es.st==='done'?<Check s={32}/>:es.st==='prog'?<Ring p={es.k/es.t} s={32}/>:<span aria-hidden="true" className="completion-empty"/>}
-    </button>
+    {es.st==='done'
+      ?<button type="button" className="completion-control" aria-label={`ביטול סימון השלמה לתרגיל ${e.name}`}
+          onClick={()=>undoExercise(e.id)}><Check s={32}/></button>
+      :<span aria-hidden="true" className="completion-control exercise-progress">
+          {es.st==='prog'?<Ring p={es.k/es.t} s={32}/>:<span className="completion-empty"/>}
+        </span>}
     <button type="button" onClick={()=>showMove(e.id)} aria-label={`אפשרויות לתרגיל: ${e.name}`} aria-haspopup="dialog"
       className="absolute left-2 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-[#331628] border border-[#5B2A45] text-xl text-pink-300">⋯</button>
   </div>;
@@ -627,7 +661,7 @@ function MoveDialog({e,days,close,move,upExercise,downExercise}){
   </dialog>;
 }
 
-function DayList({d,days,up,open,finish,finishExercise,toast}){
+function DayList({d,days,up,open,undoDay,undoExercise,scrollTarget,toast}){
   const [moveId,setMoveId]=useState(null);
   const moveIndex=d.exs.findIndex(e=>e.id===moveId);
   const moving=d.exs[moveIndex];
@@ -654,54 +688,84 @@ function DayList({d,days,up,open,finish,finishExercise,toast}){
     <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
       <div className="flex flex-wrap items-center gap-2">
         <CompletionStatus status={status} doneLabel="האימון הושלם"
-          undoLabel={`ביטול סימון השלמה לאימון של יום ${d.name}`} onUndo={()=>finish(true)}/>
+          undoLabel={`ביטול סימון השלמה לאימון של יום ${d.name}`} onUndo={undoDay}/>
         {status.st==='prog'&&<span className="text-sm text-[#E3A9C4]">{status.k} מתוך {status.t} סטים</span>}
       </div>
-      {status.st!=='done'&&d.exs.length>0&&<Btn onClick={()=>finish()}>✓ סיימתי את האימון</Btn>}
     </div>
     {d.home&&<div className="inline-block bg-[#331628] border border-[#5B2A45] text-pink-300 rounded-full px-3 py-1.5 text-[13px] font-bold mb-2.5">🏠 אימון ביתי (משקולות יד, גומייה ומשקל גוף)</div>}
     {d.exs.length>1&&<p className="text-sm text-[#E3A9C4] mb-2">לחיצה ארוכה וגרירה משנות את סדר התרגילים</p>}
-    <ExerciseList exercises={d.exs} open={open} showMove={setMoveId} complete={finishExercise} reorder={reorder}/>
+    <ExerciseList exercises={d.exs} open={open} showMove={setMoveId} undoExercise={undoExercise} reorder={reorder} scrollTarget={scrollTarget}/>
     {moving&&<MoveDialog key={moving.id} e={moving} days={days.filter(x=>x.id!==d.id)}
       close={()=>setMoveId(null)} move={move}
       upExercise={moveIndex>0?()=>reorderFromMenu(d.exs[moveIndex-1]):null}
       downExercise={moveIndex<d.exs.length-1?()=>reorderFromMenu(d.exs[moveIndex+1]):null}/>}
-    {d.exs.length>0&&<div className="mb-3">
-      {status.st==='done'
-        ?<div className="flex justify-center"><CompletionStatus status={status} doneLabel="האימון הושלם"
-          undoLabel={`ביטול סימון השלמה לאימון של יום ${d.name}`} onUndo={()=>finish(true)}/></div>
-        :<Btn pri onClick={()=>finish()}>✓ סיימתי את האימון</Btn>}
-    </div>}
     {adding?<Card><input className="tin w-full border-[1.5px] border-[#5B2A45] rounded-2xl p-3 text-base mb-2" placeholder="שם התרגיל החדש" value={name} onChange={e=>setName(e.target.value)}/>
       <div className="flex gap-2"><Btn className="flex-1" onClick={()=>add('L')}>+ פלג גוף תחתון</Btn><Btn className="flex-1" onClick={()=>add('U')}>+ פלג גוף עליון</Btn></div></Card>
     :<Btn className="w-full" onClick={()=>setAdding(true)}>+ הוסף תרגיל חדש</Btn>}
   </div>;
 }
 
-function Week({S,go,finish}){
-  const sd=new Date();sd.setDate(sd.getDate()-sd.getDay());const ed=new Date(sd);ed.setDate(ed.getDate()+6);
-  const sts=S.days.map(d=>({d,...dstat(d)}));const done=sts.filter(x=>x.st==='done').length;
+function Week({S,go,undoDay,up}){
+  const [monthChoice,setMonthChoice]=useState(null);
+  const [selected,setSelected]=useState(null);
+  const now=new Date(),today=dk(now),current=dk(weekStart(now));
+  const month=monthChoice||new Date(now.getFullYear(),now.getMonth(),1,12);
+  const weeks=weeksInMonth(month).map(dk);
+  const start=weeks.includes(selected)?selected:weeks.includes(current)?current:weeks[0];
+  const isCurrent=start===current;
+  const sts=isCurrent?S.days.map(d=>({id:d.id,name:d.name,title:d.title,sub:d.sub,
+    count:d.exs.length,status:dstat(d)})):S.weekArchive?.[start];
+  const age=pregnancyAge(S.lmp,today);
+  const changeMonth=step=>{
+    setMonthChoice(new Date(month.getFullYear(),month.getMonth()+step,1,12));
+    setSelected(null);
+  };
   return <div>
-    <h1 className="acct text-[26px] font-extrabold leading-tight">השבוע שלי</h1>
-    <div className="text-sm text-[#E3A9C4]">{fmtD(dk(sd))} – {fmtD(dk(ed))}</div>
-    <div className="text-sm text-[#E3A9C4] mb-3">{done} מתוך {sts.length} אימונים הושלמו</div>
-    {sts.map(({d,t,k,st})=><div key={d.id} data-state={st} className={`workout-row rounded-[20px] mb-3 bg-[#2A1220]/90 shadow-md shadow-pink-500/10 ${st==='prog'?'border-2 border-pink-500':'border border-[#5B2A45]'}`}>
-      <div className="flex items-center min-h-[44px] px-4 pt-3">
-        <CompletionStatus status={{t,k,st}} undoLabel={`ביטול סימון השלמה לאימון של יום ${d.name}`}
-          onUndo={()=>finish(d.id,true)}/>
+    <h1 className="acct text-[26px] font-extrabold leading-tight mb-3">השבועות שלי</h1>
+    <Card>
+      <div className="flex items-center justify-between gap-2 mb-3">
+        <button type="button" className="w-11 h-11 rounded-xl bg-[#331628] font-extrabold" aria-label="לחודש הקודם" onClick={()=>changeMonth(-1)}>›</button>
+        <h2 className="text-lg font-extrabold">{monthLabel(month)}</h2>
+        <button type="button" className="w-11 h-11 rounded-xl bg-[#331628] font-extrabold" aria-label="לחודש הבא" onClick={()=>changeMonth(1)}>‹</button>
       </div>
-      <button type="button" onClick={()=>go(d.id)} className="relative block w-full text-right rounded-[20px] p-4">
-        <div className="pl-8"><div className="text-[26px] font-extrabold leading-tight">{d.title}</div>
-          <div className="text-[#E3A9C4] text-sm mt-1">יום {d.name} • {d.sub} • {d.exs.length} תרגילים • {t} סטים</div></div>
-        {st==='prog'&&<div className="mt-3 pl-8"><div className="h-[6px] rounded-full bg-[#4A2037] overflow-hidden"><i className="block h-full acc" style={{width:Math.round(k/t*100)+'%'}}/></div><div className="text-xs text-[#E3A9C4] mt-1">{k} מתוך {t} סטים</div></div>}
-        <span className="absolute left-4 bottom-4 text-2xl text-white/80 leading-none">‹</span>
-      </button>
-      {t>0&&st!=='done'&&<div className="px-4 pb-4">
-        <Btn type="button" className="w-full" aria-label={`סימון האימון של יום ${d.name} כהושלם`}
-          onClick={()=>finish(d.id)}>✓ סיימתי את האימון</Btn>
-      </div>}
-    </div>)}
-    <div className="text-center text-[11px] text-[#9B6B85] mt-4">גרסה 17.12.9</div>
+      <div className="flex flex-wrap gap-2">
+        {weeks.map((key,i)=><button type="button" key={key} aria-pressed={key===start}
+          className={`rounded-xl py-2 px-3 text-sm font-bold ${key===start?'acc text-white':'bg-[#331628] text-pink-300'}`}
+          onClick={()=>setSelected(key)}>
+          <span className="block">{key===current?'השבוע הנוכחי':'שבוע '+(i+1)}</span>
+          <span>{fmtD(key)} – {fmtD(dk(addDays(new Date(key+'T12:00:00'),6)))}</span>
+        </button>)}
+      </div>
+    </Card>
+    <Card>
+      <h2 className="font-extrabold mb-1">שבוע היריון משוער</h2>
+      {age&&<p className="font-extrabold text-lg mb-2">{age.weeks} שבועות ו־{age.days} ימים</p>}
+      <label htmlFor="last-period" className="block text-sm text-[#E3A9C4] mb-1">היום הראשון של הווסת האחרונה</label>
+      <input type="date" id="last-period" max={today} value={S.lmp||''}
+        className="w-full border border-[#5B2A45] bg-[#331628] rounded-xl p-2.5"
+        onChange={ev=>{const value=ev.target.value;if(!value||value<=today)up(s=>{s.lmp=value})}}/>
+    </Card>
+    {sts?<div>
+      <div className="text-sm text-[#E3A9C4] mb-3">{sts.filter(d=>d.status.st==='done').length} מתוך {sts.length} אימונים הושלמו</div>
+      {sts.map(d=>{
+        const {t,k,st}=d.status;
+        const content=<>
+          <div className="pl-8"><div className="text-[26px] font-extrabold leading-tight">{d.title}</div>
+            <div className="text-[#E3A9C4] text-sm mt-1">יום {d.name} • {d.sub} • {d.count} תרגילים • {t} סטים</div></div>
+          {st==='prog'&&<div className="mt-3 pl-8"><div className="h-[6px] rounded-full bg-[#4A2037] overflow-hidden"><i className="block h-full acc" style={{width:Math.round(k/t*100)+'%'}}/></div><div className="text-xs text-[#E3A9C4] mt-1">{k} מתוך {t} סטים</div></div>}
+        </>;
+        return <div key={d.id} data-state={st} className={`workout-row rounded-[20px] mb-3 bg-[#2A1220]/90 shadow-md shadow-pink-500/10 ${st==='prog'?'border-2 border-pink-500':'border border-[#5B2A45]'}`}>
+          <div className="flex items-center min-h-[44px] px-4 pt-3">
+            <CompletionStatus status={d.status} undoLabel={`ביטול סימון השלמה לאימון של יום ${d.name}`}
+              onUndo={isCurrent?()=>undoDay(d.id):undefined}/>
+          </div>
+          {isCurrent?<button type="button" onClick={()=>go(d.id)} className="relative block w-full text-right rounded-[20px] p-4">
+            {content}<span className="absolute left-4 bottom-4 text-2xl text-white/80 leading-none">‹</span>
+          </button>:<div className="p-4">{content}</div>}
+        </div>;
+      })}
+    </div>:<Card><p className="text-sm text-[#E3A9C4]">{start>current?'השבוע הזה עדיין לא התחיל':'אין נתוני השלמה שמורים לשבוע הזה'}</p></Card>}
+    <div className="text-center text-[11px] text-[#9B6B85] mt-4">גרסה 20.12.1</div>
   </div>;
 }
 
@@ -741,6 +805,9 @@ function Summary({S,up,toast}){
 function App(){
   const [S,setS]=useState(()=>{let raw=null;try{raw=localStorage.getItem(KEY);const x=JSON.parse(raw);if(x&&x.days)return migrate(x)}catch(e){try{if(raw)localStorage.setItem(KEY+'-backup',raw)}catch(_){}}return migrate(seed())});
   const [tab,setTab]=useState('wk');const [ex,setEx]=useState(null);const [msg,setMsg]=useState('');
+  const [scrollTarget,setScrollTarget]=useState(null);
+  const changeTab=id=>{setTab(id);setEx(null);setScrollTarget(null);window.scrollTo(0,0)};
+  const backToList=id=>{setScrollTarget(id);setEx(null);if(!id)window.scrollTo(0,0)};
   useEffect(()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}},[S]);
   const up=(fn,did)=>setS(p=>{const n=structuredClone(p);fn(n);if(did)logEx(n,did);return n});
   useEffect(()=>{
@@ -756,14 +823,9 @@ function App(){
   },[]);
   const toast=m=>{setMsg(m);setTimeout(()=>setMsg(''),2200)};
   const d=S.days.find(x=>x.id===tab);
-  const finishExercise=(did,eid,undo=false)=>{
-    up(s=>undo?reopenExercises(s,did,eid):completeExercises(s,did,eid));
-    toast(undo?'סימון השלמת התרגיל בוטל':'התרגיל הושלם ✓');
-  };
-  const finish=(did,undo=false)=>{
-    up(s=>undo?reopenExercises(s,did):completeExercises(s,did));
-    setEx(null);
-    toast(undo?'סימון השלמת האימון בוטל':'האימון הושלם ✓');
+  const undo=(did,eid)=>{
+    up(s=>reopenExercises(s,did,eid));
+    toast(eid?'סימון השלמת התרגיל בוטל':'סימון השלמת האימון בוטל');
   };
   const dd=ex&&S.days.find(x=>x.exs.some(e=>e.id===ex)),idx=dd?dd.exs.findIndex(e=>e.id===ex):-1;
   const rc=S.days.reduce((n,dy)=>n+dy.exs.filter(e=>suggest(e)).length,0);
@@ -771,9 +833,13 @@ function App(){
   const tabs=[['wk','שבוע',wd+'/'+S.days.length],...S.days.map(x=>[x.id,x.name,x.title+(dstat(x).st==='done'?' ✓':'')]),['sum','סיכום',rc?rc+' המלצות':'שבועי']];
   return <div className="max-w-[680px] mx-auto px-3.5 pt-3 pb-[calc(30px+env(safe-area-inset-bottom,0px))]">
     <div className="sticky top-0 z-10 flex gap-1 p-1.5 mb-3.5 bg-[#2A1220]/75 backdrop-blur-md border border-[#5B2A45] rounded-[18px] shadow-lg shadow-pink-500/10">
-      {tabs.map(([id,a,b])=><button key={id} onClick={()=>{setTab(id);setEx(null)}} className={`flex-1 rounded-xl py-2.5 px-1 min-h-[46px] font-bold text-[13px] leading-tight ${tab===id?'acc text-white shadow-md shadow-rose-400/40':'text-[#E3A9C4]'}`}>{a}<small className="block font-medium text-[11px] opacity-85">{b}</small></button>)}
+      {tabs.map(([id,a,b])=><button key={id} onClick={()=>changeTab(id)} className={`flex-1 rounded-xl py-2.5 px-1 min-h-[46px] font-bold text-[13px] leading-tight ${tab===id?'acc text-white shadow-md shadow-rose-400/40':'text-[#E3A9C4]'}`}>{a}<small className="block font-medium text-[11px] opacity-85">{b}</small></button>)}
     </div>
-    {tab==='sum'?<Summary S={S} up={up} toast={toast}/>:tab==='wk'?<Week S={S} go={id=>{setTab(id);setEx(null)}} finish={finish}/>:ex&&dd&&idx>=0?<Detail d={dd} i={idx} up={up} go={setEx} back={()=>setEx(null)} finish={()=>finish(dd.id)} finishExercise={(id,undo)=>finishExercise(dd.id,id,undo)} toast={toast}/>:<DayList key={d.id} d={d} days={S.days} up={up} open={setEx} finish={undo=>finish(d.id,undo)} finishExercise={(id,undo)=>finishExercise(d.id,id,undo)} toast={toast}/>}
+    {tab==='sum'?<Summary S={S} up={up} toast={toast}/>
+      :tab==='wk'?<Week S={S} go={changeTab} undoDay={undo} up={up}/>
+      :ex&&dd&&idx>=0?<Detail d={dd} i={idx} up={up} go={setEx} back={backToList} undoExercise={id=>undo(dd.id,id)} toast={toast}/>
+      :<DayList key={d.id} d={d} days={S.days} up={up} open={setEx}
+        undoDay={()=>undo(d.id)} undoExercise={id=>undo(d.id,id)} scrollTarget={scrollTarget} toast={toast}/>}
     {msg&&<div className="fixed bottom-5 left-1/2 -translate-x-1/2 acc text-white px-5 py-3 rounded-full font-extrabold shadow-xl z-20">{msg}</div>}
   </div>;
 }
