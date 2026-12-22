@@ -219,6 +219,8 @@ function activateWorkoutChange(exercise,week){
   const pending=exercise.nextWorkout;
   if(!pending||pending.week>week)return;
   if(pending.guidance!==undefined)exercise.guidance=pending.guidance;
+  if(pending.reps!==undefined)exercise.sets.forEach(set=>{set.tr=pending.reps});
+  if(pending.source)exercise.reviewedWorkout=pending.source;
   if(pending.load!==undefined&&pending.mode===(exercise.mode||'kg')){
     exercise.sets.forEach(set=>{set.w=pending.load});
   }
@@ -231,6 +233,24 @@ function applyDayApprovals(S,dayId,today){
   const next=structuredClone(S);
   next.days.find(d=>d.id===dayId).exs.forEach(e=>activateWorkoutChange(e,week));
   return next;
+}
+function workoutChange(e){
+  const p=e.nextWorkout;
+  if(!p)return undefined;
+  const changesLoad=p.mode===(e.mode||'kg')&&p.load!==undefined&&e.sets.some(set=>String(set.w??'').replace(',','.')!==p.load);
+  const changesReps=p.reps!==undefined&&e.sets.some(set=>String(set.tr)!==String(p.reps));
+  return changesLoad||changesReps||(p.guidance!==undefined&&p.guidance!==(e.guidance||''))?p:undefined;
+}
+
+function easyWorkout(e,today){
+  const last=sortL(e.log)[0];
+  if(!last||e.reviewedWorkout===last.k)return null;
+  const earliest=wkKey(dk(addDays(new Date(today+'T12:00:00'),-7)));
+  if(last.k<earliest||last.k>today||last.sets.length<2||last.sets.length!==e.sets.length)return null;
+  return last.sets.every((set,i)=>{
+    const target=Number(String(e.sets[i].tr).split(/[–-]/).pop());
+    return set.done&&setIsComplete(e,set)&&Number(set.rir)>=4&&Number(set.r)>=target;
+  })?last:null;
 }
 const ageLabel=age=>age?`${age.weeks} שבועות ו־${age.days} ימים`:'לפני תחילת ספירת ההיריון';
 
@@ -502,6 +522,7 @@ function Detail({d,i,up,go,back,undoExercise,toast,today,viewNextWeek,pair,remem
           <div className="flex-1 text-center min-w-0">
             <RepsField key={e.id+'-'+j} set={s} focus={()=>focusSet(j)} save={value=>setAt(j,'r',value)}/>
             <span className="block text-[13px] font-bold text-[#E3A9C4] mt-1">חזרות</span>
+            <span className="block text-[11px] text-[#E3A9C4]">יעד: {s.tr}</span>
           </div>
           <i className="w-[1.5px] self-stretch bg-[#5B2A45]"/>
           <div className="flex-1 text-center min-w-0">
@@ -814,7 +835,7 @@ function DayList({d,days,up,open,undoDay,markExercise,undoExercise,scrollTarget,
     toast(`התרגיל הועבר ליום ${day.name}${permanent?' באופן קבוע':' לשבוע הזה'} ✓`);
   };
   const [adding,setAdding]=useState(false);const [name,setName]=useState('');
-  const add=g=>{if(!name.trim()){toast('כתבי שם לתרגיל');return}const x=mk(name.trim(),g,'',[12,12,12]);x.mode='kg';up(s=>{s.days.find(y=>y.id===d.id).exs.push({...x,planOrder:nextPlanOrder(s,d.id),baseSets:1})});setName('');setAdding(false);open(x.id)};
+  const add=g=>{if(!name.trim()){toast('יש להזין שם לתרגיל');return}const x=mk(name.trim(),g,'',[12,12,12]);x.mode='kg';up(s=>{s.days.find(y=>y.id===d.id).exs.push({...x,planOrder:nextPlanOrder(s,d.id),baseSets:1})});setName('');setAdding(false);open(x.id)};
   return <div>
     <h1 className="acct text-[26px] font-extrabold leading-tight">יום {d.name} — {d.title}</h1>
     <div className="text-sm text-[#E3A9C4] mb-2.5">{d.sub} • {d.exs.length} תרגילים • {d.exs.reduce((t,e)=>t+e.sets.length,0)} סטים</div>
@@ -835,12 +856,17 @@ function DayList({d,days,up,open,undoDay,markExercise,undoExercise,scrollTarget,
     {status.st==='done'&&<WorkoutReview d={d} up={up} toast={toast} today={today} viewNextWeek={viewNextWeek}/>}
     {adding?<Card><input className="tin w-full border-[1.5px] border-[#5B2A45] rounded-2xl p-3 text-base mb-2" placeholder="שם התרגיל החדש" value={name} onChange={e=>setName(e.target.value)}/>
       <div className="flex gap-2"><Btn className="flex-1" onClick={()=>add('L')}>+ פלג גוף תחתון</Btn><Btn className="flex-1" onClick={()=>add('U')}>+ פלג גוף עליון</Btn></div></Card>
-    :<Btn className="w-full" onClick={()=>setAdding(true)}>+ הוסף תרגיל חדש</Btn>}
+    :<button type="button" className="min-h-[44px] px-1 text-sm text-pink-300 hover:underline"
+      onClick={()=>setAdding(true)}>הוספת תרגיל</button>}
   </div>;
 }
 
 function WorkoutApprovals({day,up,toast,today}){
+  const [manualId,setManualId]=useState('');
   const week=followingWeek(today);
+  const suggested=day.exs.map(e=>({e,hint:easyWorkout(e,today)})).filter(({e,hint})=>hint||workoutChange(e));
+  const other=day.exs.filter(e=>!suggested.some(item=>item.e.id===e.id));
+  const manual=other.find(e=>e.id===manualId);
   const save=(id,pending)=>{
     up(s=>{
       const exercise=s.days.flatMap(d=>d.exs).find(e=>e.id===id);
@@ -850,7 +876,20 @@ function WorkoutApprovals({day,up,toast,today}){
     });
     toast(pending?'אושר לאימון הבא ✓':'האישור בוטל');
   };
-  return <div>{day.exs.map(e=><NextWorkoutForm key={e.id} exercise={e} save={save}/>)}</div>;
+  return <div>
+    {suggested.length
+      ?suggested.map(({e,hint})=><NextWorkoutForm key={e.id} exercise={e} hint={hint} save={save}/>)
+      :<p className="text-sm text-[#E3A9C4] mb-2">אין הצעות לשינוי כרגע.</p>}
+    {other.length>0&&<details className="mt-2">
+      <summary className="cursor-pointer py-2 text-sm text-pink-300">התאמה ידנית לאימון הבא</summary>
+      <select aria-label="תרגיל להתאמה ידנית" className="w-full p-2.5 bg-[#331628] rounded-xl border border-[#5B2A45]"
+        value={manual?.id||''} onChange={ev=>setManualId(ev.target.value)}>
+        <option value="">בחירת תרגיל</option>
+        {other.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}
+      </select>
+      {manual&&<NextWorkoutForm key={manual.id} exercise={manual} save={save} startOpen/>}
+    </details>}
+  </div>;
 }
 
 function WorkoutReview({d,up,toast,today,viewNextWeek}){
@@ -866,14 +905,14 @@ function WorkoutReview({d,up,toast,today,viewNextWeek}){
   </Card>;
 }
 
-function NextWorkoutForm({exercise:e,save}){
-  const mode=e.mode||'kg', pending=e.nextWorkout;
+function NextWorkoutForm({exercise:e,hint,save,startOpen=false}){
+  const mode=e.mode||'kg', pending=workoutChange(e);
   const priorLoad=pending?.mode===mode&&pending.load!==undefined?pending.load:undefined;
   const [load,setLoad]=useState(priorLoad??'');
+  const [reps,setReps]=useState(pending?.reps!=null?String(pending.reps):'');
   const [guidance,setGuidance]=useState(pending?.guidance??e.guidance??'');
   const [error,setError]=useState('');
-  const [editing,setEditing]=useState(false);
-  const savedGuidance=e.guidance?.trim()||'';
+  const [editing,setEditing]=useState(startOpen);
   const submit=ev=>{
     ev.preventDefault();
     const value=load.trim().replace(',','.');
@@ -881,15 +920,22 @@ function NextWorkoutForm({exercise:e,save}){
       setError('בדקי את הערך של המשקל או הגומייה');
       return;
     }
+    const count=reps.trim();
+    if(count&&(!/^\d+$/.test(count)||Number(count)<=0||!Number.isSafeInteger(Number(count)))){
+      setError('יעד החזרות צריך להיות מספר שלם וחיובי');
+      return;
+    }
     const instruction=guidance.trim();
     const approved={mode};
-    if(value)approved.load=value;
+    if(value&&e.sets.some(set=>String(set.w??'').replace(',','.')!==value))approved.load=value;
+    if(count&&e.sets.some(set=>String(set.tr)!==String(Number(count))))approved.reps=Number(count);
     if(instruction!==(e.guidance||'').trim())approved.guidance=instruction;
-    if(approved.load===undefined&&approved.guidance===undefined){
+    if(approved.load===undefined&&approved.guidance===undefined&&approved.reps===undefined){
       setError('הזיני שינוי לאימון הבא או בטלי את האישור הקודם');
       return;
     }
     setError('');
+    if(hint)approved.source=hint.k;
     save(e.id,approved);
     setEditing(false);
   };
@@ -897,18 +943,17 @@ function NextWorkoutForm({exercise:e,save}){
   return <section className="border-t border-[#5B2A45] py-3">
     <h3 className="font-bold">{e.name}</h3>
     <p className="text-sm text-[#E3A9C4] mt-1">{exerciseLoad(e,pending)}</p>
-    <p className="text-sm text-[#E3A9C4] mt-1 whitespace-pre-wrap">
-      {pending?'אושר לאימון הבא':savedGuidance?'הצעה: להמשיך עם ההנחיה ששמרת':'הצעה: להשאיר את התוכנית ללא שינוי'}
-      {(pending?.guidance??savedGuidance)&&<span className="block mt-1">{pending?.guidance??savedGuidance}</span>}
-    </p>
+    {pending?<p className="text-sm text-[#E3A9C4] mt-1 whitespace-pre-wrap">
+      אושר לאימון הבא{pending.reps!==undefined?` · יעד של ${pending.reps} חזרות לסט`:''}
+      {pending.guidance&&<span className="block mt-1">{pending.guidance}</span>}
+    </p>:hint&&<p className="text-sm text-[#E3A9C4] mt-1">
+      תיעדת לפחות 4 חזרות ברזרבה בכל הסטים והגעת ליעד. אפשר לבדוק עם הצוות המלווה אם מתאים להעלות {mode==='band'?'את חוזק הגומייה':'משקל'} או להוסיף חזרות.
+    </p>}
     <div className="flex flex-wrap gap-2 mt-2">
-      {!pending&&<Btn type="button" onClick={()=>{save(e.id,savedGuidance?{mode,guidance:savedGuidance}:{mode});setEditing(false)}}>
-        {savedGuidance?'✓ אישור ההצעה':'✓ אישור ללא שינוי'}
-      </Btn>}
       <Btn type="button" aria-expanded={editing} onClick={()=>{setEditing(!editing);setError('')}}>
-        {editing?'סגירת העריכה':pending?'עריכת האישור':'שינוי משקל או הנחיה'}
+        {editing?'סגירת העריכה':pending?'עריכת האישור':'בחירת שינוי לאימון הבא'}
       </Btn>
-      {pending&&<Btn type="button" onClick={()=>{setLoad('');setGuidance(e.guidance||'');setError('');setEditing(false);save(e.id,null)}}>ביטול אישור</Btn>}
+      {pending&&<Btn type="button" onClick={()=>{setLoad('');setReps('');setGuidance(e.guidance||'');setError('');setEditing(false);save(e.id,null)}}>ביטול אישור</Btn>}
     </div>
     {editing&&<form className="grid gap-2 mt-3" onSubmit={submit}>
       <label className="text-sm font-bold">{mode==='band'?'גומייה לאימון הבא':'משקל לאימון הבא (ק״ג)'}
@@ -917,6 +962,9 @@ function NextWorkoutForm({exercise:e,save}){
             <option value="">ללא שינוי</option>{BANDS.map(b=><option key={b} value={b}>{b}</option>)}
           </select>
           :<input className={fieldClass} inputMode="decimal" value={load} placeholder="ללא שינוי" onChange={ev=>setLoad(ev.target.value)}/>}
+      </label>
+      <label className="text-sm font-bold">יעד חזרות לסט
+        <input className={fieldClass} inputMode="numeric" value={reps} placeholder="ללא שינוי" onChange={ev=>setReps(ev.target.value)}/>
       </label>
       <label className="text-sm font-bold">הנחיות לאימון הבא
         <textarea className={fieldClass} rows="2" value={guidance} onChange={ev=>setGuidance(ev.target.value)}/>
@@ -939,7 +987,7 @@ function scheduleWeek(S,current){
 
 function Week({S,go,undoDay,today,focusNext}){
   const [page,setPage]=useState(0);
-  const currentSection=useRef(null),nextSection=useRef(null),returning=useRef(false);
+  const nextSection=useRef(null);
   const current=wkKey(today),next=followingWeek(today);
   const planned=scheduleWeek(S,false);
   const finished=S.days.every(d=>dstat(d).st==='done');
@@ -950,22 +998,14 @@ function Week({S,go,undoDay,today,focusNext}){
   useEffect(()=>{
     if(focusNext)focusSection(nextSection.current);
   },[focusNext]);
-  useEffect(()=>{
-    if(page===0&&returning.current){
-      returning.current=false;
-      focusSection(currentSection.current);
-    }
-  },[page]);
   const showPage=n=>{setPage(n);window.scrollTo(0,0)};
-  const goCurrent=()=>{
-    if(page===0)focusSection(currentSection.current);
-    else{ returning.current=true;setPage(0) }
-  };
   return <div>
     <h1 className="acct text-[26px] font-extrabold leading-tight mb-2">השבועות שלי</h1>
     <nav className="week-nav" aria-label="דפדוף בין השבועות">
       <button type="button" className="week-arrow" aria-label="ארבעת השבועות הקודמים" onClick={()=>showPage(page-1)}><span aria-hidden="true">›</span></button>
-      <button type="button" className="week-today" onClick={goCurrent}>שבוע נוכחי</button>
+      {page===0
+        ?<span className="week-today font-bold text-pink-300" aria-current="true">שבוע נוכחי</span>
+        :<button type="button" className="week-today" onClick={()=>showPage(0)}>חזרה לשבוע נוכחי</button>}
       <button type="button" className="week-arrow" aria-label="ארבעת השבועות הבאים" onClick={()=>showPage(page+1)}><span aria-hidden="true">‹</span></button>
     </nav>
     {weekPage(today,page).map(key=>{
@@ -973,7 +1013,7 @@ function Week({S,go,undoDay,today,focusNext}){
       const workouts=isCurrent?scheduleWeek(S,true):future?planned:S.weekArchive?.[key];
       const age=pregnancyAge(isCurrent?today:key);
       return <section key={key} className={`week-section ${isCurrent?'week-current':''}`}
-        ref={isCurrent?currentSection:key===next?nextSection:null} tabIndex={-1}>
+        ref={key===next?nextSection:null} tabIndex={-1}>
         <Card className={isCurrent?'mb-0':''}>
           <div className="mb-3">
             {isCurrent&&<p className="text-sm font-bold text-pink-300">השבוע הנוכחי</p>}
@@ -995,11 +1035,13 @@ function Week({S,go,undoDay,today,focusNext}){
                       <summary className="cursor-pointer py-1">{title}</summary>
                       <ul className="grid gap-2 pt-2 pb-1 text-sm">
                         {d.exercises.map(e=>{
-                          const pending=e.nextWorkout?.week<=key?e.nextWorkout:undefined;
+                          const approved=workoutChange(e);
+                          const pending=approved?.week<=key?approved:undefined;
                           const guidance=pending?.guidance??e.guidance;
                           return <li key={e.id}>
                             <strong>{e.name}</strong>
                             <span className="block opacity-85">{exerciseLoad(e,pending)}{pending?' · אושר':''}</span>
+                            {pending?.reps!==undefined&&<span className="block opacity-85">יעד: {pending.reps} חזרות לסט</span>}
                             {guidance&&<span className="block whitespace-pre-wrap opacity-85">{guidance}</span>}
                           </li>;
                         })}
@@ -1016,7 +1058,7 @@ function Week({S,go,undoDay,today,focusNext}){
         </Card>
       </section>;
     })}
-    <div className="text-center text-[11px] text-[#9B6B85] mt-4">גרסה 22.12.5</div>
+    <div className="text-center text-[11px] text-[#9B6B85] mt-4">גרסה 22.12.6</div>
   </div>;
 }
 
@@ -1027,7 +1069,7 @@ function Summary({S,up,toast,today}){
   const nextAge=pregnancyAge(dk(addDays(thisWeek,7)));
   const st=weekStats(S,start);
   const [approvalDay,setApprovalDay]=useState(()=>
-    (S.days.find(d=>d.exs.some(e=>e.nextWorkout))||S.days.find(d=>dstat(d).st==='done')||S.days[0]).id);
+    (S.days.find(d=>d.exs.some(e=>workoutChange(e)||easyWorkout(e,today)))||S.days.find(d=>dstat(d).st==='done')||S.days[0]).id);
   const dayForApproval=S.days.find(d=>d.id===approvalDay);
   const review=nextAge?.weeks>=28
     ?'בשליש השלישי, עברי עם הצוות שמלווה את ההיריון על תנוחות, יציבות ורמת המאמץ באימונים המתוכננים.'
@@ -1045,12 +1087,12 @@ function Summary({S,up,toast,today}){
     <div className="flex gap-2 mb-3">{['השבוע','שבוע שעבר'].map((t,i)=><button key={i} onClick={()=>setWsel(i)} className={`flex-1 py-2.5 rounded-full font-bold border ${wsel===i?'acc text-white border-transparent':'bg-[#331628] text-pink-300 border-[#5B2A45]'}`}>{t}</button>)}</div>
     <div className="grid grid-cols-3 gap-2 mb-3"><Stat v={st.sessions+'/'+S.days.length} l="אימונים"/><Stat v={st.sets} l="סטים שבוצעו"/><Stat v={st.imp.length} l="שינויים שתועדו"/></div>
     {st.sessions===0&&<Card><p className="text-sm text-[#E3A9C4]">עדיין אין נתוני אימון לשבוע הזה.</p></Card>}
-    {st.imp.length>0&&<Card><p className="font-extrabold mb-1">שינויים שתועדו מאז האימון הקודם</p>{st.imp.map((x,i)=><div key={i} className="text-sm leading-7 text-[#E3A9C4]"><b className="text-[#FDF2F8]">{x.n}</b><br/>{x.t}</div>)}</Card>}
+    {st.imp.length>0&&<Card><details><summary className="font-extrabold cursor-pointer">שינויים שתועדו מאז האימון הקודם</summary>{st.imp.map((x,i)=><div key={i} className="text-sm leading-7 text-[#E3A9C4]"><b className="text-[#FDF2F8]">{x.n}</b><br/>{x.t}</div>)}</details></Card>}
     <h2 className="font-extrabold text-lg mt-4 mb-2">הכנה לשבוע הבא בהיריון</h2>
     <Card>
       <p className="font-extrabold mb-1">{ageLabel(nextAge)} בתחילת השבוע הבא</p>
       <p className="text-sm leading-relaxed text-[#E3A9C4]">{review}</p>
-      <p className="text-sm leading-relaxed text-[#E3A9C4] mt-2">אפשר לאשר למטה את ההנחיות ששמרת או לערוך שינוי. הערכים בתרגיל יתעדכנו בפתיחת האימון הבא.</p>
+      <p className="text-sm leading-relaxed text-[#E3A9C4] mt-2">שינויים שאישרת ייכנסו לתוקף בפתיחת האימון הבא.</p>
       <a href="https://me.health.gov.il/parenting/family-planning/healthy-pregnancy/healthy-lifestyle/exercises/"
         target="_blank" rel="noopener noreferrer" className="inline-block text-sm text-pink-300 underline mt-2">פעילות גופנית בהיריון · משרד הבריאות</a>
     </Card>
@@ -1058,17 +1100,17 @@ function Summary({S,up,toast,today}){
       <h2 className="text-lg font-extrabold mb-3">הצעות ואישורים לאימון הבא</h2>
       <div className="flex flex-wrap gap-2 mb-3">
         {S.days.map(d=>{
-          const count=d.exs.filter(e=>e.nextWorkout).length;
+          const count=d.exs.filter(workoutChange).length;
           return <button key={d.id} type="button" aria-pressed={d.id===approvalDay}
             className={`min-h-[44px] flex-1 rounded-xl px-3 text-sm font-bold ${d.id===approvalDay?'acc text-white':'bg-[#331628] text-pink-300'}`}
             onClick={()=>setApprovalDay(d.id)}>{d.name}{count>0?' · '+count+' אושרו':''}</button>;
         })}
       </div>
       {dayForApproval?.exs.length
-        ?<WorkoutApprovals day={dayForApproval} up={up} toast={toast} today={today}/>
+        ?<WorkoutApprovals key={dayForApproval.id} day={dayForApproval} up={up} toast={toast} today={today}/>
         :<p className="text-sm text-[#E3A9C4]">אין תרגילים ביום הזה.</p>}
     </Card>
-    {(S.approved||[]).length>0&&<Card><p className="font-extrabold mb-1">שינויים שאישרת בעבר</p>{S.approved.slice(0,8).map((a,i)=><div key={i} className="text-sm leading-7 text-[#E3A9C4]">{fmtD(a.k)} • <b className="text-[#FDF2F8]">{a.n}</b>: מ-{a.from} ל-{a.to}</div>)}</Card>}
+    {(S.approved||[]).length>0&&<Card><details><summary className="font-extrabold cursor-pointer">שינויים שאישרת בעבר</summary>{S.approved.slice(0,8).map((a,i)=><div key={i} className="text-sm leading-7 text-[#E3A9C4]">{fmtD(a.k)} • <b className="text-[#FDF2F8]">{a.n}</b>: מ-{a.from} ל-{a.to}</div>)}</details></Card>}
     <Btn className="w-full mt-1" onClick={copy}>העתק סיכום לניתוח</Btn>
   </div>;
 }
