@@ -433,7 +433,6 @@ function completeExercise(S,dayId,exerciseId,fillRir=false){
   const index=day?.exs.findIndex(e=>e.id===exerciseId)??-1;
   if(index<0)return;
   const exercise=day.exs[index];
-  if(fillRir&&!exercise.sets.every(set=>hasSetValues(exercise,set)))return;
   exercise.sets.forEach(set=>{
     if(fillRir&&(set.rir==null||set.rir==='')){
       set.rir=0;
@@ -537,6 +536,111 @@ function WeightField({set,focus,save,bodyWeight}){
   </div>;
 }
 
+const CHAT_SETTINGS='workout-ai-connection';
+
+function getChatSettings(){
+  try{return JSON.parse(sessionStorage.getItem(CHAT_SETTINGS))||{}}catch{return {}}
+}
+
+function ExerciseChat({name}){
+  const [settings,setSettings]=useState(getChatSettings);
+  const [endpoint,setEndpoint]=useState(settings.endpoint||'');
+  const [token,setToken]=useState(settings.token||'');
+  const [messages,setMessages]=useState([]);
+  const [question,setQuestion]=useState('');
+  const [busy,setBusy]=useState(false);
+  const [status,setStatus]=useState('');
+  const chatRequest=useRef(null);
+  useEffect(()=>()=>chatRequest.current?.abort(),[]);
+  const connect=ev=>{
+    ev.preventDefault();
+    try{
+      const url=new URL(endpoint.trim());
+      if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash||token.trim().length<32){
+        throw new Error('Invalid connection');
+      }
+      const connection={endpoint:url.href,token:token.trim()};
+      try{sessionStorage.setItem(CHAT_SETTINGS,JSON.stringify(connection))}catch{}
+      setSettings(connection);
+      setStatus('פרטי החיבור נשמרו להפעלה הזו.');
+    }catch{
+      setStatus('יש להזין כתובת HTTPS וקוד גישה של 32 תווים לפחות.');
+    }
+  };
+  const ask=async ev=>{
+    ev.preventDefault();
+    const content=question.trim();
+    if(!content||!settings.endpoint||chatRequest.current)return;
+    const userMessage={role:'user',content};
+    const turns=[...messages.slice(-6),userMessage];
+    const controller=new AbortController();
+    chatRequest.current=controller;
+    const timer=setTimeout(()=>controller.abort(),25000);
+    setBusy(true);
+    setStatus('');
+    try{
+      const response=await fetch(settings.endpoint,{
+        method:'POST',redirect:'error',signal:controller.signal,
+        headers:{'Content-Type':'application/json',Authorization:'Bearer '+settings.token},
+        body:JSON.stringify({exercise:name.slice(0,160),messages:turns})
+      });
+      if(!response.ok){
+        const reason=response.status===401||response.status===403?'בדקי את כתובת השירות וקוד הגישה.'
+          :response.status===503?'שירות ה־AI עדיין לא הוגדר בשרת.'
+          :response.status===429?'שירות ה־AI עמוס כרגע. אפשר לנסות שוב בהמשך.'
+          :'לא התקבלה תשובה משירות ה־AI. אפשר לנסות שוב.';
+        setStatus(reason);
+        return;
+      }
+      const result=await response.json();
+      if(typeof result.answer!=='string'||!result.answer.trim())throw new Error('Missing answer');
+      setMessages([...turns,{role:'assistant',content:result.answer.slice(0,1500)}]);
+      setQuestion('');
+    }catch{
+      setStatus(controller.signal.aborted?'עבר הזמן לקבלת תשובה. אפשר לנסות שוב.':'לא ניתן להתחבר לשירות ה־AI.');
+    }finally{
+      clearTimeout(timer);
+      chatRequest.current=null;
+      setBusy(false);
+    }
+  };
+  const field='w-full bg-[#331628] rounded-xl border border-[#5B2A45] p-2.5 text-sm';
+  return <details className="mt-3">
+    <summary className="cursor-pointer py-2 font-bold text-pink-300">שאלה ל־AI על התרגיל</summary>
+    <p className="text-xs text-[#E3A9C4] my-2">בשליחה יועברו ל־AI שם התרגיל והטקסט של השיחה בחלונית.</p>
+    {!settings.endpoint&&<p className="text-sm text-[#E3A9C4] mb-2">כדי לקבל תשובות, יש לחבר את שירות ה־AI.</p>}
+    <details className="mb-3">
+      <summary className="cursor-pointer py-2 text-sm text-pink-300">הגדרות חיבור</summary>
+      <form onSubmit={connect} className="grid gap-2">
+        <label className="text-sm">כתובת שירות ה־AI
+          <input className={field} type="url" dir="ltr" value={endpoint} onChange={ev=>setEndpoint(ev.target.value)}
+            autoComplete="off" placeholder="https://…" required/>
+        </label>
+        <label className="text-sm">קוד גישה לשירות
+          <input className={field} type="password" dir="ltr" value={token} onChange={ev=>setToken(ev.target.value)}
+            autoComplete="off" minLength={32} maxLength={256} required/>
+        </label>
+        <Btn type="submit" className="justify-self-start">שמירת חיבור</Btn>
+      </form>
+    </details>
+    {messages.length>0&&<div role="log" aria-label="שיחה עם AI" className="grid gap-2 mb-3">
+      {messages.map((m,i)=><div key={i} className="rounded-xl bg-[#331628] px-3 py-2 text-sm">
+        <strong>{m.role==='user'?'את':'AI'}</strong>
+        <p className="whitespace-pre-wrap break-words">{m.content}</p>
+      </div>)}
+    </div>}
+    <form onSubmit={ask} className="grid gap-2">
+      <label className="text-sm font-bold">השאלה שלך
+        <textarea className={field} rows={2} maxLength={900} value={question}
+          onChange={ev=>setQuestion(ev.target.value)} disabled={busy}/>
+      </label>
+      <Btn type="submit" className="justify-self-start disabled:opacity-50"
+        disabled={!settings.endpoint||!question.trim()||busy}>{busy?'ממתינה לתשובה…':'שליחת שאלה'}</Btn>
+    </form>
+    {status&&<p role="status" className="mt-2 text-xs text-pink-300">{status}</p>}
+  </details>;
+}
+
 function nextOpenSet(sets,remembered){
   if(sets[remembered]&&!sets[remembered].done)return remembered;
   const first=sets.findIndex(set=>!set.done);
@@ -580,7 +684,6 @@ function Detail({d,i,up,go,back,undoExercise,toast,today,viewNextWeek,pair,remem
   const canGoBack=previous&&previous.id!==nx?.id&&estat(previous).st!=='done'&&estat(e).st!=='done';
   const returningToPartner=nx&&pair?.includes(e.id)&&pair.includes(nx.id);
   const dayDone=dstat(d).st==='done';
-  const canFinish=e.sets.length>0&&e.sets.every(set=>hasSetValues(e,set));
   const combinations=[...new Set(e.sets.map(set=>set.weightParts).filter(Boolean))];
   const reviewRef=useRef(null);
   const returnToList=()=>back(nx?.id||(estat(e).st!=='done'?e.id:null));
@@ -649,12 +752,13 @@ function Detail({d,i,up,go,back,undoExercise,toast,today,viewNextWeek,pair,remem
       <Btn onClick={()=>up(s=>{const l=e.sets[e.sets.length-1];s.days.find(x=>x.id===d.id).exs[i].sets.push({tw:l.tw,tr:l.tr,w:l.w,weightParts:l.weightParts,r:'',rir:null,done:false})},[d.id,i])}>+ סט</Btn>
       <CompletionStatus status={estat(e)} doneLabel="התרגיל הושלם"
         undoLabel={`ביטול סימון השלמה לתרגיל ${e.name}`} onUndo={()=>undoExercise(e.id)}/>
-      {estat(e).st!=='done'&&<Btn disabled={!canFinish} className="disabled:opacity-50"
-        onClick={()=>finishExercise(e.id)}>סימון התרגיל כהושלם</Btn>}
       {dayDone&&<Btn onClick={()=>reviewRef.current?.scrollIntoView({block:'start'})}>לסיכום האימון</Btn>}
     </div>
-    {estat(e).st!=='done'&&canFinish&&e.sets.some(set=>set.rir==null||set.rir==='')&&
-      <p className="text-xs text-[#E3A9C4] mb-3">בסימון השלמה, RIR שלא הוזן יירשם אוטומטית כ־0.</p>}
+    {estat(e).st!=='done'&&<div className="mb-3">
+      <Btn pri onClick={()=>finishExercise(e.id)}>סימון התרגיל כהושלם</Btn>
+      {e.sets.some(set=>set.rir==null||set.rir==='')&&
+        <p className="text-xs text-[#E3A9C4] mt-2">בסטים שבהם לא הוזן RIR יישמר 0 אוטומטית.</p>}
+    </div>}
     {e.sets.length>e.baseSets&&<div className="text-xs text-[#E3A9C4] mb-3 text-center">להסרת סט שהוספת: החליקי אותו ימינה</div>}
     <Card>
       <label htmlFor="exercise-guidance" className="block font-extrabold text-base mb-2">הנחיות לתרגיל</label>
@@ -663,6 +767,7 @@ function Detail({d,i,up,go,back,undoExercise,toast,today,viewNextWeek,pair,remem
         onChange={ev=>{const value=ev.target.value;up(s=>{s.days.find(x=>x.id===d.id).exs[i].guidance=value})}}
         placeholder="דגשי טכניקה ותזכורות לביצוע"
         className="w-full min-h-[130px] border-[1.5px] border-[#5B2A45] rounded-2xl p-3 text-base leading-relaxed bg-[#331628] focus:outline focus:outline-2 focus:outline-pink-500"/>
+      <ExerciseChat name={e.name}/>
     </Card>
     <div className="mb-3">
       <button onClick={()=>setHist(!hist)} className="text-sm font-bold text-pink-300 underline py-1">{hist?'הסתר היסטוריה ▴':'היסטוריה ▾'}</button>
@@ -1168,7 +1273,7 @@ function Week({S,go,undoDay,today,focusNext}){
         </Card>
       </section>;
     })}
-    <div className="text-center text-[11px] text-[#9B6B85] mt-4">גרסה 22.12.7</div>
+    <div className="text-center text-[11px] text-[#9B6B85] mt-4">גרסה 22.12.8</div>
   </div>;
 }
 
