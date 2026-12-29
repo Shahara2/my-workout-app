@@ -428,21 +428,29 @@ function nextExercise(day,index,pair){
   return unfinished.find(exercise=>exercise.g!==current.g)||unfinished[0];
 }
 
+function markSetDone(set,fillRir,bulkId){
+  if(fillRir&&(set.rir==null||set.rir==='')){
+    set.rir=0;
+    set.rirDefault=true;
+  }
+  if(!set.done){
+    set.done=true;
+    if(bulkId)set.completedBy=bulkId;
+  }
+}
+
+function clearSetDone(set){
+  set.done=false;
+  if(set.rirDefault){set.rir=null;delete set.rirDefault}
+  delete set.completedBy;
+}
+
 function completeExercise(S,dayId,exerciseId,fillRir=false){
   const day=S.days.find(d=>d.id===dayId);
   const index=day?.exs.findIndex(e=>e.id===exerciseId)??-1;
   if(index<0)return;
   const exercise=day.exs[index];
-  exercise.sets.forEach(set=>{
-    if(fillRir&&(set.rir==null||set.rir==='')){
-      set.rir=0;
-      set.rirDefault=true;
-    }
-    if(!set.done){
-      set.done=true;
-      set.completedBy=exerciseId;
-    }
-  });
+  exercise.sets.forEach(set=>markSetDone(set,fillRir,exerciseId));
   logEx(S,[dayId,index]);
 }
 
@@ -456,11 +464,7 @@ function reopenExercises(S,dayId,exerciseId){
     if(!exercises.includes(e))return;
     const clear=e.sets.filter(set=>set.done&&(!keepEarlierProgress||wasBulkMarked(set)));
     if(!clear.length)return;
-    clear.forEach(set=>{
-      set.done=false;
-      if(set.rirDefault){set.rir=null;delete set.rirDefault}
-      delete set.completedBy;
-    });
+    clear.forEach(clearSetDone);
     logEx(S,[dayId,i]);
   });
 }
@@ -536,7 +540,7 @@ function WeightField({set,focus,save,bodyWeight}){
   </div>;
 }
 
-const CHAT_SETTINGS='workout-ai-connection';
+const CHAT_SETTINGS='workout-gemini-connection';
 
 function getChatSettings(){
   try{return JSON.parse(sessionStorage.getItem(CHAT_SETTINGS))||{}}catch{return {}}
@@ -549,22 +553,42 @@ function ExerciseChat({name}){
   const [messages,setMessages]=useState([]);
   const [question,setQuestion]=useState('');
   const [busy,setBusy]=useState(false);
+  const [connecting,setConnecting]=useState(false);
   const [status,setStatus]=useState('');
   const chatRequest=useRef(null);
   useEffect(()=>()=>chatRequest.current?.abort(),[]);
-  const connect=ev=>{
+  const connect=async ev=>{
     ev.preventDefault();
+    if(chatRequest.current)return;
+    let url;
+    try{url=new URL(endpoint.trim())}catch{}
+    if(!url||url.protocol!=='https:'||url.username||url.password||url.search||url.hash||token.trim().length<32){
+      setStatus('יש להזין כתובת HTTPS וקוד גישה של 32 תווים לפחות.');
+      return;
+    }
+    const connection={endpoint:url.href,token:token.trim()};
+    const controller=new AbortController();
+    chatRequest.current=controller;
+    const timer=setTimeout(()=>controller.abort(),10000);
+    setConnecting(true);
+    setStatus('');
     try{
-      const url=new URL(endpoint.trim());
-      if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash||token.trim().length<32){
-        throw new Error('Invalid connection');
+      const response=await fetch(connection.endpoint,{
+        redirect:'error',signal:controller.signal,headers:{Authorization:'Bearer '+connection.token}
+      });
+      if(!response.ok||(await response.json()).provider!=='gemini'){
+        setStatus('החיבור לא אומת. בדקי שגרסת Gemini של השרת פעילה ושקוד הגישה נכון.');
+        return;
       }
-      const connection={endpoint:url.href,token:token.trim()};
       try{sessionStorage.setItem(CHAT_SETTINGS,JSON.stringify(connection))}catch{}
       setSettings(connection);
-      setStatus('פרטי החיבור נשמרו להפעלה הזו.');
+      setStatus('החיבור לשרת Gemini נשמר להפעלה הזו.');
     }catch{
-      setStatus('יש להזין כתובת HTTPS וקוד גישה של 32 תווים לפחות.');
+      setStatus('לא ניתן לאמת את החיבור לשרת Gemini.');
+    }finally{
+      clearTimeout(timer);
+      chatRequest.current=null;
+      setConnecting(false);
     }
   };
   const ask=async ev=>{
@@ -586,18 +610,18 @@ function ExerciseChat({name}){
       });
       if(!response.ok){
         const reason=response.status===401||response.status===403?'בדקי את כתובת השירות וקוד הגישה.'
-          :response.status===503?'שירות ה־AI עדיין לא הוגדר בשרת.'
-          :response.status===429?'שירות ה־AI עמוס כרגע. אפשר לנסות שוב בהמשך.'
-          :'לא התקבלה תשובה משירות ה־AI. אפשר לנסות שוב.';
+          :response.status===503?'שירות Gemini עדיין לא הוגדר בשרת.'
+          :response.status===429?'שירות Gemini עמוס כרגע. אפשר לנסות שוב בהמשך.'
+          :'לא התקבלה תשובה משירות Gemini. אפשר לנסות שוב.';
         setStatus(reason);
         return;
       }
       const result=await response.json();
-      if(typeof result.answer!=='string'||!result.answer.trim())throw new Error('Missing answer');
+      if(result.provider!=='gemini'||typeof result.answer!=='string'||!result.answer.trim())throw new Error('Missing answer');
       setMessages([...turns,{role:'assistant',content:result.answer.slice(0,1500)}]);
       setQuestion('');
     }catch{
-      setStatus(controller.signal.aborted?'עבר הזמן לקבלת תשובה. אפשר לנסות שוב.':'לא ניתן להתחבר לשירות ה־AI.');
+      setStatus(controller.signal.aborted?'עבר הזמן לקבלת תשובה. אפשר לנסות שוב.':'לא ניתן להתחבר לשירות Gemini.');
     }finally{
       clearTimeout(timer);
       chatRequest.current=null;
@@ -606,13 +630,13 @@ function ExerciseChat({name}){
   };
   const field='w-full bg-[#331628] rounded-xl border border-[#5B2A45] p-2.5 text-sm';
   return <details className="mt-3">
-    <summary className="cursor-pointer py-2 font-bold text-pink-300">שאלה ל־AI על התרגיל</summary>
-    <p className="text-xs text-[#E3A9C4] my-2">בשליחה יועברו ל־AI שם התרגיל והטקסט של השיחה בחלונית.</p>
-    {!settings.endpoint&&<p className="text-sm text-[#E3A9C4] mb-2">כדי לקבל תשובות, יש לחבר את שירות ה־AI.</p>}
+    <summary className="cursor-pointer py-2 font-bold text-pink-300">שאלה ל־Gemini על התרגיל</summary>
+    <p className="text-xs text-[#E3A9C4] my-2">בשליחה יועברו ל־Gemini שם התרגיל והטקסט של השיחה בחלונית.</p>
+    {!settings.endpoint&&<p className="text-sm text-[#E3A9C4] mb-2">כדי לקבל תשובות, יש לחבר את שירות Gemini.</p>}
     <details className="mb-3">
       <summary className="cursor-pointer py-2 text-sm text-pink-300">הגדרות חיבור</summary>
       <form onSubmit={connect} className="grid gap-2">
-        <label className="text-sm">כתובת שירות ה־AI
+        <label className="text-sm">כתובת שירות Gemini
           <input className={field} type="url" dir="ltr" value={endpoint} onChange={ev=>setEndpoint(ev.target.value)}
             autoComplete="off" placeholder="https://…" required/>
         </label>
@@ -620,12 +644,14 @@ function ExerciseChat({name}){
           <input className={field} type="password" dir="ltr" value={token} onChange={ev=>setToken(ev.target.value)}
             autoComplete="off" minLength={32} maxLength={256} required/>
         </label>
-        <Btn type="submit" className="justify-self-start">שמירת חיבור</Btn>
+        <Btn type="submit" className="justify-self-start disabled:opacity-50" disabled={connecting||busy}>
+          {connecting?'בודקת את החיבור…':'שמירת חיבור'}
+        </Btn>
       </form>
     </details>
-    {messages.length>0&&<div role="log" aria-label="שיחה עם AI" className="grid gap-2 mb-3">
+    {messages.length>0&&<div role="log" aria-label="שיחה עם Gemini" className="grid gap-2 mb-3">
       {messages.map((m,i)=><div key={i} className="rounded-xl bg-[#331628] px-3 py-2 text-sm">
-        <strong>{m.role==='user'?'את':'AI'}</strong>
+        <strong>{m.role==='user'?'את':'Gemini'}</strong>
         <p className="whitespace-pre-wrap break-words">{m.content}</p>
       </div>)}
     </div>}
@@ -635,7 +661,7 @@ function ExerciseChat({name}){
           onChange={ev=>setQuestion(ev.target.value)} disabled={busy}/>
       </label>
       <Btn type="submit" className="justify-self-start disabled:opacity-50"
-        disabled={!settings.endpoint||!question.trim()||busy}>{busy?'ממתינה לתשובה…':'שליחת שאלה'}</Btn>
+        disabled={!settings.endpoint||!question.trim()||busy||connecting}>{busy?'ממתינה לתשובה…':'שליחת שאלה'}</Btn>
     </form>
     {status&&<p role="status" className="mt-2 text-xs text-pink-300">{status}</p>}
   </details>;
@@ -661,6 +687,15 @@ function Detail({d,i,up,go,back,undoExercise,toast,today,viewNextWeek,pair,remem
     setRows.current[act]?.scrollIntoView({block:'start'});
   },[]);
   const setAt=(j,k,v)=>up(s=>setWorkoutValue(s.days.find(x=>x.id===d.id).exs[i],j,k,v),[d.id,i]);
+  const toggleSetDone=j=>{
+    const done=e.sets[j].done;
+    if(done&&!window.confirm(`לבטל את סימון ההשלמה של סט ${j+1}?`))return;
+    up(s=>{
+      const set=s.days.find(x=>x.id===d.id).exs[i].sets[j];
+      if(done)clearSetDone(set);
+      else markSetDone(set,true);
+    },[d.id,i]);
+  };
   const setMode=m=>up(s=>{
     const ee=s.days.find(x=>x.id===d.id).exs[i];
     ee.mode=m;
@@ -713,8 +748,10 @@ function Detail({d,i,up,go,back,undoExercise,toast,today,viewNextWeek,pair,remem
         }} onKeyDown={ev=>{if(ev.key==='Escape')setRirSet(null)}} style={{transform:`translateX(${sw.j===j?sw.x:0}px)`,transition:sw.drag?'none':'transform .2s',touchAction:'pan-y'}} className={`bg-[#331628] rounded-[20px] p-3 ${a?'border-[2.5px] border-pink-500 shadow-lg shadow-pink-500/20':'border-[1.5px] border-[#5B2A45]'}`}>
         {a&&<div className="mb-2"><Tag>סוג הסט: סט רגיל</Tag></div>}
         <div className="flex items-center gap-1.5">
-          <span role="img" aria-label={s.done?`סט ${j+1} הושלם`:`סט ${j+1}`}
-            className={`grid place-items-center shrink-0 w-[46px] h-[46px] rounded-full border-[2.5px] font-extrabold text-lg ${s.done?'acc border-transparent text-white':'border-pink-500 text-pink-300 bg-[#331628]'}`}>{s.done?'✓':j+1}</span>
+          <button type="button" aria-pressed={Boolean(s.done)}
+            aria-label={s.done?`ביטול סימון השלמה לסט ${j+1}`:`סימון סט ${j+1} כהושלם`}
+            className={`flex items-center justify-center gap-1 shrink-0 min-w-[46px] h-[46px] px-1 rounded-full border-[2.5px] font-extrabold text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-pink-300 ${s.done?'acc border-transparent text-white':'border-pink-500 text-pink-300 bg-[#331628]'}`}
+            onClick={()=>toggleSetDone(j)}><span>{j+1}</span><span aria-hidden="true" className={s.done?'':'opacity-65'}>✓</span></button>
           <div className="flex-1 text-center min-w-0">
             {e.mode==='band'
               ?<select className="num-in" value={BANDS.includes(s.w)?s.w:''} onFocus={()=>focusSet(j)} onChange={ev=>setAt(j,'w',ev.target.value)} aria-label="גומיה"><option value="">בחרי</option>{BANDS.map(b=><option key={b} value={b}>{b}</option>)}</select>
@@ -1273,7 +1310,7 @@ function Week({S,go,undoDay,today,focusNext}){
         </Card>
       </section>;
     })}
-    <div className="text-center text-[11px] text-[#9B6B85] mt-4">גרסה 22.12.8</div>
+    <div className="text-center text-[11px] text-[#9B6B85] mt-4">גרסה 22.12.10</div>
   </div>;
 }
 
