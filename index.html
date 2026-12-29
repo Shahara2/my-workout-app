@@ -540,133 +540,6 @@ function WeightField({set,focus,save,bodyWeight}){
   </div>;
 }
 
-const CHAT_SETTINGS='workout-gemini-connection';
-
-function getChatSettings(){
-  try{return JSON.parse(sessionStorage.getItem(CHAT_SETTINGS))||{}}catch{return {}}
-}
-
-function ExerciseChat({name}){
-  const [settings,setSettings]=useState(getChatSettings);
-  const [endpoint,setEndpoint]=useState(settings.endpoint||'');
-  const [token,setToken]=useState(settings.token||'');
-  const [messages,setMessages]=useState([]);
-  const [question,setQuestion]=useState('');
-  const [busy,setBusy]=useState(false);
-  const [connecting,setConnecting]=useState(false);
-  const [status,setStatus]=useState('');
-  const chatRequest=useRef(null);
-  useEffect(()=>()=>chatRequest.current?.abort(),[]);
-  const connect=async ev=>{
-    ev.preventDefault();
-    if(chatRequest.current)return;
-    let url;
-    try{url=new URL(endpoint.trim())}catch{}
-    if(!url||url.protocol!=='https:'||url.username||url.password||url.search||url.hash||token.trim().length<32){
-      setStatus('יש להזין כתובת HTTPS וקוד גישה של 32 תווים לפחות.');
-      return;
-    }
-    const connection={endpoint:url.href,token:token.trim()};
-    const controller=new AbortController();
-    chatRequest.current=controller;
-    const timer=setTimeout(()=>controller.abort(),10000);
-    setConnecting(true);
-    setStatus('');
-    try{
-      const response=await fetch(connection.endpoint,{
-        redirect:'error',signal:controller.signal,headers:{Authorization:'Bearer '+connection.token}
-      });
-      if(!response.ok||(await response.json()).provider!=='gemini'){
-        setStatus('החיבור לא אומת. בדקי שגרסת Gemini של השרת פעילה ושקוד הגישה נכון.');
-        return;
-      }
-      try{sessionStorage.setItem(CHAT_SETTINGS,JSON.stringify(connection))}catch{}
-      setSettings(connection);
-      setStatus('החיבור לשרת Gemini נשמר להפעלה הזו.');
-    }catch{
-      setStatus('לא ניתן לאמת את החיבור לשרת Gemini.');
-    }finally{
-      clearTimeout(timer);
-      chatRequest.current=null;
-      setConnecting(false);
-    }
-  };
-  const ask=async ev=>{
-    ev.preventDefault();
-    const content=question.trim();
-    if(!content||!settings.endpoint||chatRequest.current)return;
-    const userMessage={role:'user',content};
-    const turns=[...messages.slice(-6),userMessage];
-    const controller=new AbortController();
-    chatRequest.current=controller;
-    const timer=setTimeout(()=>controller.abort(),25000);
-    setBusy(true);
-    setStatus('');
-    try{
-      const response=await fetch(settings.endpoint,{
-        method:'POST',redirect:'error',signal:controller.signal,
-        headers:{'Content-Type':'application/json',Authorization:'Bearer '+settings.token},
-        body:JSON.stringify({exercise:name.slice(0,160),messages:turns})
-      });
-      if(!response.ok){
-        const reason=response.status===401||response.status===403?'בדקי את כתובת השירות וקוד הגישה.'
-          :response.status===503?'שירות Gemini עדיין לא הוגדר בשרת.'
-          :response.status===429?'שירות Gemini עמוס כרגע. אפשר לנסות שוב בהמשך.'
-          :'לא התקבלה תשובה משירות Gemini. אפשר לנסות שוב.';
-        setStatus(reason);
-        return;
-      }
-      const result=await response.json();
-      if(result.provider!=='gemini'||typeof result.answer!=='string'||!result.answer.trim())throw new Error('Missing answer');
-      setMessages([...turns,{role:'assistant',content:result.answer.slice(0,1500)}]);
-      setQuestion('');
-    }catch{
-      setStatus(controller.signal.aborted?'עבר הזמן לקבלת תשובה. אפשר לנסות שוב.':'לא ניתן להתחבר לשירות Gemini.');
-    }finally{
-      clearTimeout(timer);
-      chatRequest.current=null;
-      setBusy(false);
-    }
-  };
-  const field='w-full bg-[#331628] rounded-xl border border-[#5B2A45] p-2.5 text-sm';
-  return <details className="mt-3">
-    <summary className="cursor-pointer py-2 font-bold text-pink-300">שאלה ל־Gemini על התרגיל</summary>
-    <p className="text-xs text-[#E3A9C4] my-2">בשליחה יועברו ל־Gemini שם התרגיל והטקסט של השיחה בחלונית.</p>
-    {!settings.endpoint&&<p className="text-sm text-[#E3A9C4] mb-2">כדי לקבל תשובות, יש לחבר את שירות Gemini.</p>}
-    <details className="mb-3">
-      <summary className="cursor-pointer py-2 text-sm text-pink-300">הגדרות חיבור</summary>
-      <form onSubmit={connect} className="grid gap-2">
-        <label className="text-sm">כתובת שירות Gemini
-          <input className={field} type="url" dir="ltr" value={endpoint} onChange={ev=>setEndpoint(ev.target.value)}
-            autoComplete="off" placeholder="https://…" required/>
-        </label>
-        <label className="text-sm">קוד גישה לשירות
-          <input className={field} type="password" dir="ltr" value={token} onChange={ev=>setToken(ev.target.value)}
-            autoComplete="off" minLength={32} maxLength={256} required/>
-        </label>
-        <Btn type="submit" className="justify-self-start disabled:opacity-50" disabled={connecting||busy}>
-          {connecting?'בודקת את החיבור…':'שמירת חיבור'}
-        </Btn>
-      </form>
-    </details>
-    {messages.length>0&&<div role="log" aria-label="שיחה עם Gemini" className="grid gap-2 mb-3">
-      {messages.map((m,i)=><div key={i} className="rounded-xl bg-[#331628] px-3 py-2 text-sm">
-        <strong>{m.role==='user'?'את':'Gemini'}</strong>
-        <p className="whitespace-pre-wrap break-words">{m.content}</p>
-      </div>)}
-    </div>}
-    <form onSubmit={ask} className="grid gap-2">
-      <label className="text-sm font-bold">השאלה שלך
-        <textarea className={field} rows={2} maxLength={900} value={question}
-          onChange={ev=>setQuestion(ev.target.value)} disabled={busy}/>
-      </label>
-      <Btn type="submit" className="justify-self-start disabled:opacity-50"
-        disabled={!settings.endpoint||!question.trim()||busy||connecting}>{busy?'ממתינה לתשובה…':'שליחת שאלה'}</Btn>
-    </form>
-    {status&&<p role="status" className="mt-2 text-xs text-pink-300">{status}</p>}
-  </details>;
-}
-
 function nextOpenSet(sets,remembered){
   if(sets[remembered]&&!sets[remembered].done)return remembered;
   const first=sets.findIndex(set=>!set.done);
@@ -804,7 +677,6 @@ function Detail({d,i,up,go,back,undoExercise,toast,today,viewNextWeek,pair,remem
         onChange={ev=>{const value=ev.target.value;up(s=>{s.days.find(x=>x.id===d.id).exs[i].guidance=value})}}
         placeholder="דגשי טכניקה ותזכורות לביצוע"
         className="w-full min-h-[130px] border-[1.5px] border-[#5B2A45] rounded-2xl p-3 text-base leading-relaxed bg-[#331628] focus:outline focus:outline-2 focus:outline-pink-500"/>
-      <ExerciseChat name={e.name}/>
     </Card>
     <div className="mb-3">
       <button onClick={()=>setHist(!hist)} className="text-sm font-bold text-pink-300 underline py-1">{hist?'הסתר היסטוריה ▴':'היסטוריה ▾'}</button>
@@ -1310,7 +1182,7 @@ function Week({S,go,undoDay,today,focusNext}){
         </Card>
       </section>;
     })}
-    <div className="text-center text-[11px] text-[#9B6B85] mt-4">גרסה 22.12.10</div>
+    <div className="text-center text-[11px] text-[#9B6B85] mt-4">גרסה 22.12.11</div>
   </div>;
 }
 
