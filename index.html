@@ -90,7 +90,7 @@ mk('פשיטת מרפקים בעמידה כנגד מוט בפולי עליון',
 mk('לחיצת רגליים בישיבה במכונה',L,'20',[11,10,10]),
 mk('כפיפת מרפקים בעמידה כנגד מוט כבל תחתון',U,'11.3',T3,'תצלמי שוב מהצד - הזווית לא מאפשרת לי לבחון את תבנית התנועה. נראה שאת מעט מצמידה מידי אל החזה ועוברת את סוף טווח התנועה במרפק אבל לא בטוחה להגיד. צלמי שוב עדיף.')]},
 {id:'d2',name:'שלישי',title:'אימון 2',sub:'אימון מהבית 🏠',home:1,exs:[
-mk('גובלאט סקוואט',L,['10','12','12'],[13,12,12]),
+mk('סקוואט בסמית׳ משין',L,['10','12','12'],[13,12,12]),
 mk('שכיבות סמיכה באחיזה רחבה בהגבהה קידמית',U,'משקל גוף (שיפוע 6)',[10,10,12]),
 mk('מכרעים בהליכה / במקום כנגד משקולות',L,'4',[20,20,20],'20 צעדים בכל סט'),
 mk('לחיצת כתף בישיבה כנגד משקולות יד',U,'3',[11,11,11],'בורחת מעט לצדדים, נסי לשמור על מסלול במהלך הירידה מטה שזהה למסלול שבו את לוחצת כלפי מעלה. מקו כתף ישירות אל מעל הכתף ולא לצייר חצי עיגול כלפי חוץ עם כף היד.'),
@@ -110,6 +110,7 @@ const SEED=seed();
 const origCount=(did,name)=>{const d=SEED.days.find(x=>x.id===did),e=d&&d.exs.find(x=>x.name===name);return e?e.sets.length:1};
 const CAB='הרחקת ירך בעמידה כנגד כבל תחתון (הרחקות ירך בהצלבה)',MAC='הרחקות ירך במכונה';
 const LEG_PRESS='לחיצת רגליים בישיבה במכונה';
+const SMITH_SQUAT='סקוואט בסמית׳ משין';
 function migrate(x){
   const d=x.days.find(y=>y.id==='d3');
   if((x.v||0)<4&&d){const a=d.exs.findIndex(e=>e.name===MAC),b=d.exs.findIndex(e=>e.name===CAB);if(a>=0&&b>=0&&a<b){const t=d.exs[a];d.exs[a]=d.exs[b];d.exs[b]=t}}
@@ -126,7 +127,7 @@ function migrate(x){
   if(x.v<4){
     x.days.forEach(d=>d.exs.forEach((e,i)=>{
       e.planOrder=i;
-      e.baseSets=origCount(d.id,e.name===MAC?LEG_PRESS:e.name);
+      e.baseSets=origCount(d.id,e.name===MAC?LEG_PRESS:e.name==='גובלאט סקוואט'?SMITH_SQUAT:e.name);
       (e.log||[]).forEach(entry=>{entry.did=entry.did||d.id});
     }));
     x.v=4;
@@ -148,7 +149,7 @@ function migrate(x){
     x.days.forEach(d=>d.exs.forEach(e=>{
       const home=restored.get(e.returnDay)||restored.get(d.id);
       delete e.returnDay;
-      e.sets.forEach(s=>{s.done=false;s.rir=null;delete s.rirDefault;delete s.completedBy});
+      resetExerciseProgress(e);
       home.push(e);
     }));
     x.days.forEach(d=>{d.exs=restored.get(d.id).sort((a,b)=>a.planOrder-b.planOrder)});
@@ -183,6 +184,18 @@ function migrate(x){
     }));
     x.v=8;
   }
+  if(x.v<9){
+    x.days.forEach(d=>d.exs.forEach(e=>{
+      if(e.name!=='גובלאט סקוואט')return;
+      e.name=SMITH_SQUAT;
+      if(e.guidance&&e.guidance!==techniqueFor('גובלאט סקוואט')){
+        e.previousGuidance=[e.previousGuidance,e.guidance].filter(Boolean).join('\n\n');
+      }
+      e.guidance=techniqueFor(e.name);
+    }));
+    x.v=9;
+  }
+  x.archivedExercises=x.archivedExercises||[];
   x.week=w;
   return x;
 }
@@ -194,6 +207,7 @@ const TECHNIQUE=[
   ['פשיטת מרפקים','שמרי את המרפקים ליד הגוף. הזיזי את האמות והחזירי את המוט בשליטה.'],
   ['לחיצת רגליים','שמרי על כל כף הרגל על המשטח והוליכי את הברכיים בכיוון האצבעות.'],
   ['כפיפת מרפקים','שמרי את המרפקים ליד הגוף ואת שורשי כפות הידיים ישרים. הורידי בלי תנופה.'],
+  ['סקוואט בסמית׳','שמרי על כפות רגליים יציבות, ברכיים בכיוון האצבעות ותנועה בשליטה.'],
   ['גובלאט סקוואט','החזיקי את המשקולת קרוב לחזה ושמרי על כפות רגליים יציבות. הברכיים בכיוון האצבעות.'],
   ['שכיבות סמיכה','הישעני על משטח יציב ושמרי על גוף בקו אחד. התקרבי למשטח בשליטה.'],
   ['מכרעים','שמרי על כף הרגל הקדמית במלואה על הרצפה והוליכי את הברך בכיוון האצבעות.'],
@@ -237,6 +251,37 @@ function moveExercise(S,fromId,exerciseId,toId,permanent){
   const next=e.returnDay?-1:to.exs.findIndex(other=>!other.returnDay&&other.planOrder>e.planOrder);
   if(next<0)to.exs.push(e);
   else to.exs.splice(next,0,e);
+}
+
+function resetExerciseProgress(exercise){
+  exercise.sets.forEach(set=>{
+    set.done=false;
+    set.rir=null;
+    delete set.rirDefault;
+    delete set.completedBy;
+  });
+}
+
+function archiveExercise(S,dayId,exerciseId){
+  const day=S.days.find(d=>d.id===dayId);
+  const index=day?.exs.findIndex(e=>e.id===exerciseId)??-1;
+  if(index<0)return;
+  const [exercise]=day.exs.splice(index,1);
+  const home=exercise.returnDay||dayId;
+  delete exercise.returnDay;
+  S.archivedExercises.unshift({exercise,dayId:home,week:S.week});
+}
+
+function restoreExercise(S,exerciseId){
+  const index=S.archivedExercises.findIndex(item=>item.exercise.id===exerciseId);
+  if(index<0)return;
+  const {exercise,dayId,week}=S.archivedExercises[index];
+  const day=S.days.find(d=>d.id===dayId);
+  if(!day)return;
+  if(week!==S.week)resetExerciseProgress(exercise);
+  exercise.planOrder=nextPlanOrder(S,dayId);
+  day.exs.push(exercise);
+  S.archivedExercises.splice(index,1);
 }
 
 function reorderExercise(day,exerciseId,targetId){
@@ -326,14 +371,15 @@ const perf=en=>{
 };
 const wkKey=k=>{const d=new Date(k+'T12:00:00');d.setDate(d.getDate()-d.getDay());return dk(d)};
 const weekStats=(S,start)=>{let sets=0;const days=new Set(),imp=[];
-  S.days.forEach(d=>d.exs.forEach(e=>{const L=sortL(e.log),inW=L.filter(en=>wkKey(en.k)===start);
-    inW.forEach(en=>{const n=en.sets.filter(t=>t.done||(t.r!==''&&+t.r>0)).length;if(n){sets+=n;days.add(en.did||d.id)}});
+  const exercises=[...S.days.flatMap(d=>d.exs.map(exercise=>({exercise,dayId:d.id}))),...(S.archivedExercises||[])];
+  exercises.forEach(({exercise:e,dayId})=>{const L=sortL(e.log),inW=L.filter(en=>wkKey(en.k)===start);
+    inW.forEach(en=>{const n=en.sets.filter(t=>t.done||(t.r!==''&&+t.r>0)).length;if(n){sets+=n;days.add(en.did||dayId)}});
     const cur=inW.map(perf).filter(Boolean)[0],prev=L.filter(en=>en.k<start).map(perf).filter(Boolean)[0];
     if(!cur||!prev)return;let t=null;
     if((e.mode||'kg')==='band'){if(BANDS.indexOf(prev.w)>=0&&BANDS.indexOf(cur.w)>BANDS.indexOf(prev.w))t='מ-'+prev.w+' ל-'+cur.w}
     else if(+(cur.w||0)>+(prev.w||0))t='מ-'+fmtW(prev.w)+' ל-'+fmtW(cur.w);
     else if(cur.tot>prev.tot)t='סה״כ חזרות: מ-'+prev.tot+' ל-'+cur.tot;
-    if(t)imp.push({n:e.name,t})}));
+    if(t)imp.push({n:e.name,t})});
   return{sets,sessions:days.size,imp}};
 
 // video blobs in IndexedDB
@@ -540,13 +586,78 @@ function WeightField({set,focus,save,bodyWeight}){
   </div>;
 }
 
+// The unreadable row in the reference photo is omitted.
+const CABLE_STACK=[4.5,11.3,18,24.8,31.5,38.3,45,51.8,58.5,72,78.8,85.5,92.3,99];
+const CABLE_EXTRAS=[4,1.25,1];
+const PHOTO_COUNTS=[1,1,1];
+
+function cableCombination(target,counts){
+  const scaled=Number(target)*100;
+  if(!Number.isFinite(scaled)||Math.abs(scaled-Math.round(scaled))>1e-6)return null;
+  const wanted=Math.round(scaled);
+  let best=null;
+  for(const pin of CABLE_STACK){
+    for(let large=0;large<=counts[0];large++){
+      for(let plate=0;plate<=counts[1];plate++){
+        for(let small=0;small<=counts[2];small++){
+          const count=large+plate+small;
+          if(best&&count>=best.length-1)continue;
+          if(Math.round(pin*100)+400*large+125*plate+100*small===wanted){
+            best=[pin,...Array(large).fill(4),...Array(plate).fill(1.25),...Array(small).fill(1)];
+          }
+        }
+      }
+    }
+  }
+  return best;
+}
+
+function CableCalculator({exercise,counts,saveCounts}){
+  const saved=[...new Set(exercise.sets.map(set=>set.w).filter(isN))];
+  const [target,setTarget]=useState('');
+  const targets=target.trim()?[target.trim().replace(',','.')]:saved;
+  return <div className="mt-3 border-t border-[#5B2A45] pt-2">
+    <p className="text-sm font-bold mb-1">שילובים לפי מכונת הפולי שבתמונה</p>
+    {targets.length>0&&<ul className="text-sm grid gap-1 mb-2">
+      {targets.map(value=>{
+        const combination=cableCombination(value,counts);
+        return <li key={value}>
+          <strong>{value} ק״ג</strong>{' · '}
+          {combination
+            ?<><span>סיכה {combination[0]} ק״ג</span>
+                {combination.length>1&&<> · תוספות <bdi dir="ltr" className="font-bold">{combination.slice(1).join(' + ')}</bdi> ק״ג</>}
+              </>
+            :<span>אין שילוב מדויק לפי הכמויות שנבחרו</span>}
+        </li>;
+      })}
+    </ul>}
+    <p className="text-xs text-[#E3A9C4]">לחישוב בלבד. השתמשי רק בתוספות שמותר לחבר למכונה הזו.</p>
+    <details className="mt-1">
+      <summary className="cursor-pointer py-2 text-sm font-bold text-pink-300">חישוב נוסף ושינוי כמויות</summary>
+      <label className="block text-sm mb-2">סך ק״ג לחישוב
+        <input className="block w-full mt-1 rounded-xl p-2.5 bg-[#331628] border border-[#5B2A45]"
+          inputMode="decimal" value={target} onChange={ev=>setTarget(ev.target.value)} placeholder="ברירת מחדל: המשקלים ששמרת בתרגיל"/>
+      </label>
+      <div className="grid grid-cols-3 gap-2">
+        {CABLE_EXTRAS.map((weight,i)=><label key={weight} className="text-xs text-[#E3A9C4]">
+          כמות תוספות של {weight} ק״ג
+          <select className="w-full mt-1 p-2 bg-[#331628] rounded-xl border border-[#5B2A45]" value={counts[i]}
+            onChange={ev=>saveCounts(counts.map((value,j)=>i===j?Number(ev.target.value):value))}>
+            {[0,1,2,3].map(n=><option key={n} value={n}>{n}</option>)}
+          </select>
+        </label>)}
+      </div>
+    </details>
+  </div>;
+}
+
 function nextOpenSet(sets,remembered){
   if(sets[remembered]&&!sets[remembered].done)return remembered;
   const first=sets.findIndex(set=>!set.done);
   return first<0?null:first;
 }
 
-function Detail({d,i,up,go,back,undoExercise,toast,today,viewNextWeek,pair,rememberedSet,rememberSet,finishExercise}){
+function Detail({d,i,up,go,back,undoExercise,toast,today,viewNextWeek,pair,rememberedSet,rememberSet,finishExercise,cableCounts=PHOTO_COUNTS,saveCableCounts}){
   const e=d.exs[i];
   const [act,setAct]=useState(()=>nextOpenSet(e.sets,rememberedSet)),[rirSet,setRirSet]=useState(null);
   const [hist,setHist]=useState(false),[sw,setSw]=useState({j:-1,x:0,drag:false});
@@ -671,8 +782,17 @@ function Detail({d,i,up,go,back,undoExercise,toast,today,viewNextWeek,pair,remem
     </div>}
     {e.sets.length>e.baseSets&&<div className="text-xs text-[#E3A9C4] mb-3 text-center">להסרת סט שהוספת: החליקי אותו ימינה</div>}
     <Card>
-      <label htmlFor="exercise-guidance" className="block font-extrabold text-base mb-2">הנחיות לתרגיל</label>
+      <label htmlFor="exercise-personal-notes" className="block font-extrabold text-base mb-2">הערות שלי</label>
       {combinations.length>0&&<p className="font-extrabold mb-2">שילוב משקולות: {combinations.map(parts=><bdi key={parts} className="inline-block ml-3" dir="ltr">{parts}</bdi>)}</p>}
+      <textarea id="exercise-personal-notes" value={e.personalNotes||''}
+        onChange={ev=>{const value=ev.target.value;up(s=>{s.days.find(x=>x.id===d.id).exs[i].personalNotes=value})}}
+        placeholder="למשל שילובי משקולות או כיוון המכונה"
+        className="w-full min-h-[82px] border border-[#5B2A45] rounded-xl p-2.5 bg-[#331628]"/>
+      {(e.mode||'kg')==='kg'&&/כבל|פולי|פול דאון|פייספול/.test(e.name)&&
+        <CableCalculator key={e.id} exercise={e} counts={cableCounts} saveCounts={saveCableCounts}/>}
+    </Card>
+    <Card>
+      <label htmlFor="exercise-guidance" className="block font-extrabold text-base mb-2">הנחיות לתרגיל</label>
       <textarea id="exercise-guidance" value={e.guidance||''}
         onChange={ev=>{const value=ev.target.value;up(s=>{s.days.find(x=>x.id===d.id).exs[i].guidance=value})}}
         placeholder="דגשי טכניקה ותזכורות לביצוע"
@@ -909,7 +1029,7 @@ function ExerciseRow({e,open,showMove,markExercise,undoExercise,dragging,drop}){
   </div>;
 }
 
-function MoveDialog({e,days,close,move,upExercise,downExercise}){
+function MoveDialog({e,days,close,move,archive,upExercise,downExercise}){
   const [target,setTarget]=useState('');
   const dialog=useRef(null);
   useEffect(()=>{
@@ -934,6 +1054,7 @@ function MoveDialog({e,days,close,move,upExercise,downExercise}){
     <div className="grid gap-2">
       <Btn pri disabled={!target} className="disabled:opacity-50" onClick={()=>move(target,false)}>העברה חד־פעמית · השבוע בלבד</Btn>
       <Btn disabled={!target} className="disabled:opacity-50" onClick={()=>move(target,true)}>העברה קבועה</Btn>
+      <Btn onClick={archive}>העברה לארכיון</Btn>
       <Btn onClick={close}>ביטול</Btn>
     </div>
   </dialog>;
@@ -975,6 +1096,7 @@ function DayList({d,days,up,open,undoDay,markExercise,undoExercise,scrollTarget,
     <ExerciseList exercises={d.exs} open={open} showMove={setMoveId} markExercise={markExercise} undoExercise={undoExercise} reorder={reorder} scrollTarget={scrollTarget}/>
     {moving&&<MoveDialog key={moving.id} e={moving} days={days.filter(x=>x.id!==d.id)}
       close={()=>setMoveId(null)} move={move}
+      archive={()=>{up(s=>archiveExercise(s,d.id,moveId));setMoveId(null);toast('התרגיל הועבר לארכיון')}}
       upExercise={moveIndex>0?()=>reorderFromMenu(d.exs[moveIndex-1]):null}
       downExercise={moveIndex<d.exs.length-1?()=>reorderFromMenu(d.exs[moveIndex+1]):null}/>}
     {status.st==='done'&&<WorkoutReview d={d} up={up} toast={toast} today={today} viewNextWeek={viewNextWeek}/>}
@@ -1109,7 +1231,24 @@ function scheduleWeek(S,current){
   }).filter(d=>d.count>0);
 }
 
-function Week({S,go,undoDay,today,focusNext}){
+function ExerciseArchive({S,restore}){
+  const items=S.archivedExercises||[];
+  return <Card>
+    <details>
+      <summary className="cursor-pointer font-bold py-1">ארכיון תרגילים{items.length>0?` (${items.length})`:''}</summary>
+      {items.length>0?<ul className="mt-2">
+        {items.map(({exercise,dayId})=><li key={exercise.id} className="flex items-center justify-between gap-2 py-2 border-t border-[#5B2A45]">
+          <div><p className="font-bold text-sm">{exercise.name}</p>
+            <p className="text-xs text-[#E3A9C4]">יום {S.days.find(day=>day.id===dayId)?.name}</p></div>
+          <button type="button" className="min-h-[44px] shrink-0 text-sm font-bold text-pink-300"
+            aria-label={`החזרה לאימון: ${exercise.name}`} onClick={()=>restore(exercise.id)}>החזרה לאימון</button>
+        </li>)}
+      </ul>:<p className="text-sm text-[#E3A9C4] mt-2">אפשר להעביר תרגיל לארכיון מתפריט ⋯ לידו.</p>}
+    </details>
+  </Card>;
+}
+
+function Week({S,go,undoDay,today,focusNext,restore}){
   const [page,setPage]=useState(0);
   const nextSection=useRef(null);
   const current=wkKey(today),next=followingWeek(today);
@@ -1132,6 +1271,7 @@ function Week({S,go,undoDay,today,focusNext}){
         :<button type="button" className="week-today" onClick={()=>showPage(0)}>חזרה לשבוע נוכחי</button>}
       <button type="button" className="week-arrow" aria-label="ארבעת השבועות הבאים" onClick={()=>showPage(page+1)}><span aria-hidden="true">‹</span></button>
     </nav>
+    <ExerciseArchive S={S} restore={restore}/>
     {weekPage(today,page).map(key=>{
       const isCurrent=key===current,future=key>current;
       const workouts=isCurrent?scheduleWeek(S,true):future?planned:S.weekArchive?.[key];
@@ -1182,7 +1322,7 @@ function Week({S,go,undoDay,today,focusNext}){
         </Card>
       </section>;
     })}
-    <div className="text-center text-[11px] text-[#9B6B85] mt-4">גרסה 22.12.11</div>
+    <div className="text-center text-[11px] text-[#9B6B85] mt-4">גרסה 22.12.12</div>
   </div>;
 }
 
@@ -1302,10 +1442,12 @@ function App(){
       {tabs.map(([id,a,b])=><button key={id} onClick={()=>changeTab(id)} className={`flex-1 rounded-xl py-2.5 px-1 min-h-[46px] font-bold text-[13px] leading-tight ${tab===id?'acc text-white shadow-md shadow-rose-400/40':'text-[#E3A9C4]'}`}>{a}<small className="block font-medium text-[11px] opacity-85">{b}</small></button>)}
     </div>
     {tab==='sum'?<Summary S={S} up={up} toast={toast} today={today}/>
-      :tab==='wk'?<Week S={S} go={changeTab} undoDay={undo} today={today} focusNext={focusNext}/>
+      :tab==='wk'?<Week S={S} go={changeTab} undoDay={undo} today={today} focusNext={focusNext}
+        restore={id=>{up(s=>restoreExercise(s,id));toast('התרגיל הוחזר לאימון')}}/>
       :ex&&dd&&idx>=0?<Detail key={ex} d={dd} i={idx} up={up} go={openExercise} back={backToList} pair={pair}
         rememberedSet={setVisits.current.get(ex)?.week===S.week?setVisits.current.get(ex).index:null}
         rememberSet={index=>setVisits.current.set(ex,{index,week:S.week})}
+        cableCounts={S.cableCounts||PHOTO_COUNTS} saveCableCounts={counts=>up(s=>{s.cableCounts=counts})}
         finishExercise={id=>mark(dd.id,id,true)} undoExercise={id=>undo(dd.id,id)} toast={toast} today={today} viewNextWeek={viewNextWeek}/>
       :<DayList key={d.id} d={d} days={S.days} up={up} open={openExercise}
         undoDay={()=>undo(d.id)} markExercise={id=>mark(d.id,id)} undoExercise={id=>undo(d.id,id)} scrollTarget={scrollTarget} toast={toast} today={today} viewNextWeek={viewNextWeek}/>}
